@@ -28,7 +28,10 @@ the child's write authority. A schema 1 domain still parses, deprecated.
 `contract_json` exports the parsed domain as a canonical contract with JSON
 booleans at every flag position. It carries no request scope or tenant value, so
 it is safe to hand to another library, and parsing the export and exporting
-again gives the same bytes.
+again gives the same bytes. Loaded domain metadata is immutable; author edits
+in a detached `contract`/`as_contract` export, then parse the edited declaration
+into a new domain. Query `where` calls return a new query, while local write
+builders keep their one-execution lifecycle.
 
 ```perl
 use 5.034;
@@ -236,7 +239,7 @@ lock; the follow-up rechecks domain and tenant governance using the private key.
 if ($backend eq 'postgresql') {
     $engine->transaction(sub {
         my ($tx) = @_;
-        my $query = $tx->query()->filter(Selecto::Expression->eq('id', $editable_id))
+        my $query = $tx->query()->where(Selecto::Expression->eq('id', $editable_id))
             ->select_for_update(qw(id name));
         my $preview = $query->preview();
         my $editable = $query->execute();
@@ -264,7 +267,7 @@ print JSON::PP->new->canonical()->utf8()->encode({backend => $backend, observati
 These observed results do not grant execution permission. Preview and execute
 authorize independently. Compound root handles require every key field in the
 projection and each exact read-key predicate; see the native
-[usage guide](https://github.com/seeken/selecto-perl/blob/f93c9b777b44e25e02d5f7f41a094270debc6f62/docs/fluent-writes.md).
+[usage guide](https://github.com/seeken/selecto-perl/blob/4027a4ea6e7666229dfe601b913481a67a77f58c/docs/fluent-writes.md).
 Action-produced handles, row-bound action convenience, shared relationships,
 synchronization, compound bulk-action targets, multi-column relationship bindings,
 and editable adapters beyond PostgreSQL remain unsupported.

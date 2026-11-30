@@ -302,3 +302,25 @@ The Perl workbook's `PIN` and usage-guide link are selecto-perl `f93c9b7`.
 All six cells pass on in-memory SQLite and on PostgreSQL temporary tables,
 with no `SELECTO_NOTEBOOK_ALLOW_LOCAL` override, and the observations are
 identical to a run at the previous pin `eded9da`.
+
+
+## November 30, 2026 native refresh
+
+All five common native API workbooks were executed in Docker against the
+current bundled origin heads: .NET `c804fc8`, JVM `42e335c`, Python `aa6b516`,
+Ruby `e6eeba8`, and TypeScript `f5ea5dd`. Their two actual Elixir cells inspect
+and run each committed native program on in-memory SQLite, asserting scoped
+insert/action/readback and refused-callback rollback. Their SQL and parameter
+observations match the existing prose. Changes since the previously recorded
+native revisions affect only Perl reference-source pins; the programs and
+runtime library bytes are unchanged. Their verified-source stamps now name
+those actually rerun heads.
+
+The Perl workbook was separately rerun at `selecto-perl` `4027a4e` on SQLite
+`:memory:` and RAM-backed PostgreSQL temporary tables, without a local-revision
+override. All six cells pass, producing seven and ten observations respectively.
+The workbook and runner now pin that actual head, describe loaded-domain
+immutability and detached declarations, and use the immutable query's public
+`where` method before entering the locked-read builder. Write drafts retain
+their local one-execution lifecycle. These teaching runs do not refresh a
+central certification profile.

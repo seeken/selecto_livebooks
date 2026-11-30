@@ -7,7 +7,7 @@ tenant. Reads, fluent writes, actions and transaction scopes inherit the binding
 This notebook inspects and executes the complete native program on in-memory
 SQLite. Install the native repository's pinned development environment first.
 Set `SELECTO_PYTHON_PATH` if the checkout is not a sibling of
-`selecto_livebooks`. Verified native source: `1d5d7e94b220a11d55f0e9d6fa5fa35afc9115c0`.
+`selecto_livebooks`. Verified native source: `aa6b516d5fcc5e7c57c1852c9f770979cda4996c`.
 
 ## Inspect The Native Program
 
