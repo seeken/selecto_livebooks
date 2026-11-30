@@ -6,7 +6,7 @@
   ],
   selecto_db_postgresql: [
     git: "git@github.com:seeken/selecto_db_postgresql.git",
-    ref: "2e053b2ff85439c212dc5c4887c3dda51db7d6fa"
+    ref: "f3b945976a284d4167f25de625b50f6fb0893063"
   ],
   selecto_components: [
     git: "git@github.com:seeken/selecto_components.git",

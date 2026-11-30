@@ -274,7 +274,7 @@ re-verified in this refresh; their recorded native revisions are unchanged.
 
 ## November 27, 2026 refresh
 
-The Elixir pins stay at `selecto` ba6d682, `selecto_db_postgresql` 368c81a
+The Elixir pins stay at `selecto` 535c2d1, `selecto_db_postgresql` f3b9459
 and `selecto_components` 4a00734. The seeded reference gate failed at those
 pins: `selecto` b38a07f (2026-11-21) removed the snowflake
 `normalization_joins` list, the `materialized_path` and `closure_table`
