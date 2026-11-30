@@ -98,7 +98,7 @@ import Selecto.ExprMacros
 import Selecto.ExprMacros
 
 raw_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([name, sku, price]))
   |> Selecto.filter(where(active == true))
   |> Selecto.order_by(order_by([asc(name)]))
@@ -125,7 +125,7 @@ Get result data plus metadata like SQL text, params, and execution time.
 import Selecto.ExprMacros
 
 metadata_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, status, total]))
   |> Selecto.filter(where(status == "delivered"))
   |> Selecto.order_by(order_by([desc(total)]))
@@ -155,14 +155,14 @@ end
 import Selecto.ExprMacros
 
 one_row_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, status, total]))
   |> Selecto.filter(where(status == "delivered"))
   |> Selecto.order_by(order_by([desc(total)]))
   |> Selecto.limit(1)
 
 many_rows_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, status, total]))
   |> Selecto.filter(where(status == "delivered"))
   |> Selecto.limit(2)
@@ -197,7 +197,7 @@ Switch `format` at execution time to get payloads ready for APIs or exports.
 import Selecto.ExprMacros
 
 format_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([name, sku, price]))
   |> Selecto.filter(where(active == true))
   |> Selecto.order_by(order_by([asc(name)]))
@@ -234,7 +234,7 @@ database-fetch memory or implement a server-side cursor.
 import Selecto.ExprMacros
 
 advanced_format_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([name, price, active]))
   |> Selecto.filter(where(active == true))
   |> Selecto.order_by(order_by([asc(name)]))
@@ -300,7 +300,7 @@ import Selecto.ExprMacros
 stream_runtime = Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, stream_connection)
 
 stream_query =
-  Selecto.configure(config.product_domain, stream_runtime)
+  Selecto.configure!(config.product_domain, stream_runtime)
   |> Selecto.select(select([id, name]))
   |> Selecto.order_by(order_by([asc(id)]))
   |> Selecto.limit(5)
@@ -324,7 +324,7 @@ after
 end
 
 # At the adapter callback boundary, options are not an open connection.
-# Selecto.configure/3 may establish a connection from options, so it is not
+# Selecto.configure!/3 may establish a connection from options, so it is not
 # an invalid-connection probe. Test the callback's actual contract directly.
 {:error, {:invalid_connection, _options}} =
   SelectoDBPostgreSQL.Adapter.stream(
@@ -342,7 +342,7 @@ and garbage collection, and can be negative. They are not peak-memory measuremen
 
 ```elixir
 benchmark_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([id, name, sku, price, stock_quantity]))
   |> Selecto.order_by(order_by([asc(id)]))
   |> Selecto.limit(250)
@@ -376,7 +376,7 @@ tools can consume.
 
 ```elixir
 export_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([id, sku, name, price, stock_quantity]))
   |> Selecto.order_by(order_by([asc(sku)]))
   |> Selecto.limit(100)
@@ -400,7 +400,7 @@ holding additional derived structures.
 
 ```elixir
 stats_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([id, name, price, stock_quantity]))
   |> Selecto.order_by(order_by([asc(id)]))
   |> Selecto.limit(250)
@@ -455,7 +455,7 @@ and replaced.
 
 ```elixir
 deadline_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([id, name]))
   |> Selecto.order_by(order_by([asc(id)]))
   |> Selecto.limit(3)
@@ -496,7 +496,7 @@ end
 session_before = session.()
 
 slow_query =
-  Selecto.configure(slow_domain, deadline_conn)
+  Selecto.configure!(slow_domain, deadline_conn)
   |> Selecto.select(["id", "nap"])
   |> Selecto.limit(1)
 
@@ -522,7 +522,7 @@ measurement or evidence that formatted streams reduce database-fetch memory.
 
 ```elixir
 wide_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([id, name, sku, price, stock_quantity, active, featured, tags, metadata]))
   |> Selecto.order_by(order_by([asc(id)]))
   |> Selecto.limit(200)
@@ -544,7 +544,7 @@ Stream maps and encode each row as one JSON document per line.
 
 ```elixir
 json_lines_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([id, name, sku, price]))
   |> Selecto.order_by(order_by([asc(id)]))
   |> Selecto.limit(10)
@@ -576,7 +576,7 @@ format_option =
   end
 
 interactive_format_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([name, sku, price]))
   |> Selecto.order_by(order_by([asc(name)]))
   |> Selecto.limit(5)

@@ -29,7 +29,7 @@ connection = SelectoLivebooks.WorkflowFixture.connect!()
 runtime = Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, connection)
 
 base =
-  Selecto.configure(SelectoLivebooks.WorkflowFixture.domain(), runtime, mode: :strict)
+  Selecto.configure!(SelectoLivebooks.WorkflowFixture.domain(), runtime, mode: :strict)
   |> Selecto.with_tenant(tenant_id: 101)
   |> Selecto.apply_tenant_scope()
 ```

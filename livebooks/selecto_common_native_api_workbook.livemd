@@ -30,7 +30,7 @@ domain = %{
     inputs: %{name: %{type: :string, required: true}},
     execution: %{kind: :updato, operation: :update, set: %{state: "archived", name: {:input, :name}}}}}
 }
-base = Selecto.configure(domain, connection, adapter: SelectoDBPostgreSQL.Adapter)
+base = Selecto.configure!(domain, connection, adapter: SelectoDBPostgreSQL.Adapter)
 engine = Selecto.with_tenant(base, 8)
 assert is_nil(Selecto.tenant(base))
 assert Selecto.tenant(engine).tenant_field == "org_id"
@@ -113,7 +113,7 @@ cannot establish site authority.
 
 ```elixir
 two = domain |> put_in([:writes, :scope], %{tenant: %{field: :site_id, required: true, satisfied_by: [:trusted_context]}}) |> Map.put(:required_filters, [{"site_id", 42}])
-scoped = Selecto.configure(two, connection, adapter: SelectoDBPostgreSQL.Adapter) |> Selecto.with_tenant(8)
+scoped = Selecto.configure!(two, connection, adapter: SelectoDBPostgreSQL.Adapter) |> Selecto.with_tenant(8)
 assert {:ok, _} = scoped |> Selecto.write() |> SelectoUpdato.insert(%{id: 6, site_id: 42, name: "Two scopes"}) |> SelectoUpdato.execute()
 assert Postgrex.query!(connection, "SELECT org_id,site_id FROM common_api_items WHERE id=6", []).rows == [[8,42]]
 assert {:error, _} = scoped |> Selecto.write() |> SelectoUpdato.insert(%{id: 7, site_id: 8, name: "Refused"}) |> SelectoUpdato.execute()

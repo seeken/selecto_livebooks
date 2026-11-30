@@ -180,7 +180,7 @@ defmodule SelectoLivebooksNotebookBootstrap do
   defp assert_retarget_runtime! do
     runtime = apply(Selecto.Runtime.Context, :new, [SelectoDBPostgreSQL.Adapter, :compile_only])
 
-    selecto = apply(Selecto, :configure, [retarget_smoke_domain(), runtime, [validate: false]])
+    selecto = apply(Selecto, :configure!, [retarget_smoke_domain(), runtime, [validate: false]])
 
     selecto = apply(Selecto, :retarget, [selecto, :order_items])
 

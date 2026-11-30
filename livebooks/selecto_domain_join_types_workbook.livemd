@@ -92,7 +92,7 @@ olap_domain =
   put_in(config.order_domain, [:joins, :customer, :type], :star_dimension)
 
 olap_query =
-  Selecto.configure(olap_domain, config.repo)
+  Selecto.configure!(olap_domain, config.repo)
   |> Selecto.select(["customer.name", {:count, "*"}, {:sum, "total"}])
   |> Selecto.group_by(["customer.name"])
   |> Selecto.order_by({{:sum, "total"}, :desc})
@@ -129,7 +129,7 @@ snowflake_domain =
     })
   )
 
-snowflake_selecto = Selecto.configure(snowflake_domain, config.repo)
+snowflake_selecto = Selecto.configure!(snowflake_domain, config.repo)
 snowflake_join = Selecto.joins(snowflake_selecto)[:product]
 
 snowflake_query =
@@ -159,7 +159,7 @@ removed_form =
 
 removed_refusal =
   try do
-    Selecto.configure(removed_form, config.repo)
+    Selecto.configure!(removed_form, config.repo)
     raise "normalization_joins should be refused"
   rescue
     error in Selecto.DomainValidator.ValidationError -> Exception.message(error)
@@ -208,7 +208,7 @@ compared =
       {"Snowflake (:snowflake_dimension)", snowflake_domain_compare}
     ],
     fn {label, domain} ->
-      selecto = Selecto.configure(domain, config.repo)
+      selecto = Selecto.configure!(domain, config.repo)
       query = build_query.(selecto)
       {sql, params} = JoinTypeLab.Helpers.explain(label, query)
       join_meta = Selecto.joins(selecto)[:customer]
@@ -289,7 +289,7 @@ Enum.each(hierarchy_variants, fn {label, join_config} ->
 
   case label do
     :adjacency_list ->
-      selecto = Selecto.configure(domain, config.repo)
+      selecto = Selecto.configure!(domain, config.repo)
       join_meta = Selecto.joins(selecto)[:manager_tree]
 
       hierarchy_fields =
@@ -310,7 +310,7 @@ Enum.each(hierarchy_variants, fn {label, join_config} ->
     removed ->
       message =
         try do
-          Selecto.configure(domain, config.repo)
+          Selecto.configure!(domain, config.repo)
           raise "#{removed} should be refused"
         rescue
           error in Selecto.DomainValidator.ValidationError -> Exception.message(error)
@@ -342,7 +342,7 @@ adjacency_domain =
   })
 
 adjacency_query =
-  Selecto.configure(adjacency_domain, config.repo)
+  Selecto.configure!(adjacency_domain, config.repo)
   |> Selecto.select([
     "id",
     "first_name",
@@ -364,7 +364,7 @@ is joined under its dimension.
 
 ```elixir
 customer_geography_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([
     order_number,
     customer.name,

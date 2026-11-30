@@ -62,7 +62,7 @@ The host execution adapter will receive a builder after authorization.
 
 ```elixir
 runtime = Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, :compile_only)
-target = Selecto.configure(domain, runtime)
+target = Selecto.configure!(domain, runtime)
 assert {:error, %{details: %{code: :opaque_planned_operation}}} =
   SelectoUpdato.preview(plan.operation_builder, target)
 ```

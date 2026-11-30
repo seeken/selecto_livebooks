@@ -28,7 +28,7 @@ source = SelectoLivebooks.ActionFixture.domain()
 runtime = Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, connection)
 
 queue =
-  Selecto.configure(source, runtime)
+  Selecto.configure!(source, runtime)
   |> Selecto.with_tenant(tenant_id: 101)
   |> Selecto.apply_tenant_scope()
   |> Selecto.select(["id", "eligible"])
@@ -110,7 +110,7 @@ carrier_domain = %{
   schemas: %{}, joins: %{}, query_library: CarrierLookupLibrary.query_library()
 }
 target =
-  Selecto.configure(carrier_domain, runtime, mode: :strict)
+  Selecto.configure!(carrier_domain, runtime, mode: :strict)
   |> Selecto.with_tenant(tenant_id: 101)
   |> Selecto.apply_tenant_scope()
 ```

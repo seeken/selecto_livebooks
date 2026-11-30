@@ -27,7 +27,7 @@ Code.require_file(Path.expand("support/workflow_fixture.exs", __DIR__))
 connection = SelectoLivebooks.WorkflowFixture.connect!()
 runtime = Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, connection)
 domain = SelectoLivebooks.WorkflowFixture.domain()
-base = Selecto.configure(domain, runtime, mode: :strict)
+base = Selecto.configure!(domain, runtime, mode: :strict)
 trusted_tenant_id = 101
 ```
 

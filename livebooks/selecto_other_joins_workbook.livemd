@@ -131,7 +131,7 @@ The `customer` join is configured as `:left` in the domain. This cell enables th
 import Selecto.ExprMacros
 
 inner_customer_join_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.join(:customer, type: :inner)
   |> Selecto.select(select([order_number, status, total, customer.name, customer.tier, customer.country]))
   |> Selecto.filter(where(customer.active == true))
@@ -149,7 +149,7 @@ This creates two aliases of the same `customer` join (`customer:premium` and `cu
 import Selecto.ExprMacros
 
 parameterized_join_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.join_parameterize(:customer, "premium", tier: "premium")
   |> Selecto.join_parameterize(:customer, "standard", tier: "standard")
   |> Selecto.select([
@@ -171,7 +171,7 @@ Render parameterized join results in a nested row shape so premium and standard 
 
 ```elixir
 parameterized_shape_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.join_parameterize(:customer, "premium", tier: "premium")
   |> Selecto.join_parameterize(:customer, "standard", tier: "standard")
   |> Selecto.select_shape([
@@ -201,7 +201,7 @@ You can also parameterize by boolean filters and compare active vs inactive cust
 
 ```elixir
 active_vs_inactive_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.join_parameterize(:customer, "active_only", active: true)
   |> Selecto.join_parameterize(:customer, "inactive_only", active: false)
   |> Selecto.select([
@@ -223,12 +223,12 @@ Build a derived dataset of high-value delivered orders and join it into a custom
 import Selecto.ExprMacros
 
 high_value_delivered_orders =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([customer_id, order_number, total]))
   |> Selecto.filter(where(status == "delivered" and total > 500))
 
 subquery_join_query =
-  Selecto.configure(config.customer_domain, config.repo)
+  Selecto.configure!(config.customer_domain, config.repo)
   |> Selecto.join_subquery(:high_value_delivered, high_value_delivered_orders,
     type: :inner,
     on: [%{left: "id", right: "customer_id"}]
@@ -249,12 +249,12 @@ Note: a tuple/list containing only `high_value_delivered.*` fields is interprete
 import Selecto.ExprMacros
 
 high_value_delivered_orders_shape =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([customer_id, order_number, total]))
   |> Selecto.filter(where(status == "delivered" and total > 500))
 
 subquery_shape_query =
-  Selecto.configure(config.customer_domain, config.repo)
+  Selecto.configure!(config.customer_domain, config.repo)
   |> Selecto.join_subquery(:high_value_delivered, high_value_delivered_orders_shape,
     type: :inner,
     on: [%{left: "id", right: "customer_id"}]
@@ -290,7 +290,7 @@ This adds a runtime join to `order_items` under a custom join id (`line_items_cu
 import Selecto.ExprMacros
 
 custom_dynamic_join_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.join(:line_items_custom,
     source: "order_items",
     type: :left,
@@ -318,7 +318,7 @@ Switch the previous custom join from `:left` to `:inner` to require matching ord
 import Selecto.ExprMacros
 
 custom_inner_join_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.join(:line_items_custom,
     source: "order_items",
     type: :inner,
@@ -343,7 +343,7 @@ line-item totals by order.
 
 ```elixir
 line_item_totals_query =
-  Selecto.configure(config.order_items_domain, config.repo)
+  Selecto.configure!(config.order_items_domain, config.repo)
   |> Selecto.select([
     "order_id",
     {:field, {:raw_sql, "SUM(selecto_root.line_total) AS line_total_sum"}, "line_total_sum"}
@@ -351,9 +351,9 @@ line_item_totals_query =
   |> Selecto.group_by(group_by([order_id]))
 
 cte_join_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_cte("high_value_orders", fn ->
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select(select([id, order_number, total]))
     |> Selecto.filter(where(total >= 250))
   end,
@@ -380,7 +380,7 @@ custom join type.
 ```elixir
 count_join_rows = fn join_type ->
   query =
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.join(:line_items_compare,
       source: "order_items",
       type: join_type,
@@ -406,7 +406,7 @@ before changing the domain.
 
 ```elixir
 troubleshooting_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, customer.name, order_items.quantity]))
   |> Selecto.limit(5)
 
@@ -426,7 +426,7 @@ Turn `Selecto.joins/1` into a compact Mermaid diagram for review.
 
 ```elixir
 join_path_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, customer.name, order_items.quantity]))
   |> Selecto.limit(5)
 
@@ -450,7 +450,7 @@ aliases so the generated SQL remains readable.
 
 ```elixir
 ambiguous_custom_join_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.join(:all_items,
     source: "order_items",
     type: :left,
@@ -479,12 +479,12 @@ same relationship.
 
 ```elixir
 domain_declared_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, order_items.quantity, order_items.line_total]))
   |> Selecto.limit(5)
 
 dynamic_equivalent_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.join(:runtime_order_items,
     source: "order_items",
     type: :left,

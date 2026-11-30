@@ -217,7 +217,7 @@ missing_name_operation =
   |> SelectoUpdato.insert(%{external_id: "missing-name"})
 
 {:error,
- %SelectoUpdato.Error{
+ %Selecto.Error{
    type: :validation,
    details: %{errors: [{["name"], "is required"}]}
  }} = SelectoUpdato.preview(missing_name_operation, selecto, context: context)

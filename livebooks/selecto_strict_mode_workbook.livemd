@@ -53,7 +53,7 @@ strict_domain = %{
   }
 }
 
-strict_query = Selecto.configure(strict_domain, Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, :compile_only), mode: :strict)
+strict_query = Selecto.configure!(strict_domain, Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, :compile_only), mode: :strict)
 assert Selecto.Policy.strict?(strict_query)
 ```
 
@@ -132,7 +132,7 @@ refute join_override_rejection == :unexpectedly_allowed
 Strict mode governs what a query caller adds. It no longer fingerprints the
 configured domain and compares it on every compile (certification
 specification 2.38.0 removed that seal). Compilation reads the configuration
-`Selecto.configure/3` built, so the edit below neither changes the generated SQL
+`Selecto.configure!/3` built, so the edit below neither changes the generated SQL
 nor raises. To change a domain, configure it again, where validation and the
 `domain_sql` profile run. The query struct is host data; do not hand it to
 untrusted code.
@@ -154,7 +154,7 @@ configuration.
 ```elixir
 forbid_domain_sql_rejection =
   try do
-    Selecto.configure(strict_domain, Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, :compile_only),
+    Selecto.configure!(strict_domain, Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, :compile_only),
       mode: :strict,
       domain_sql: :forbid
     )

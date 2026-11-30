@@ -163,7 +163,7 @@ This query shows each active employee row and adds two analytics:
 
 ```elixir
 department_rank_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.filter({"active", true})
   |> Selecto.select([
     "first_name",
@@ -192,7 +192,7 @@ This query adds cumulative payroll at each row inside a department, ordered by s
 
 ```elixir
 running_total_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.filter({"active", true})
   |> Selecto.select([
     "first_name",
@@ -217,7 +217,7 @@ WindowLab.Helpers.run("Running department payroll", running_total_query)
 
 ```elixir
 neighbor_compare_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.filter({"active", true})
   |> Selecto.select([
     "first_name",
@@ -246,7 +246,7 @@ WindowLab.Helpers.run("Lag/lead salary neighbors", neighbor_compare_query)
 
 ```elixir
 quartile_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.filter({"active", true})
   |> Selecto.select([
     "first_name",
@@ -271,7 +271,7 @@ preserving employee rows.
 
 ```elixir
 percentile_moving_average_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.filter({"active", true})
   |> Selecto.select(["first_name", "last_name", "department", "salary", "hire_date"])
   |> Selecto.window_function(:percent_rank, [],
@@ -300,7 +300,7 @@ payloads.
 
 ```elixir
 window_shape_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.filter({"active", true})
   |> Selecto.select_shape([
     {"first_name", "last_name"},
@@ -325,7 +325,7 @@ Compare top earners by department and a derived tenure bucket.
 
 ```elixir
 tenure_dashboard_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.filter({"active", true})
   |> Selecto.select(["first_name", "last_name", "department", "salary", "hire_date"])
   |> Selecto.case_when_select([

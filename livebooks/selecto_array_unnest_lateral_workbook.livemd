@@ -191,7 +191,7 @@ Use `array_select` to derive metrics from `tags` and `array_filter` to keep prod
 
 ```elixir
 array_projection_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(["name", "sku", "tags"])
   |> Selecto.array_select([
     {:array_length, "tags", 1, as: "tag_count"},
@@ -210,7 +210,7 @@ Transform arrays in-place for downstream usage without mutating stored data.
 
 ```elixir
 array_manipulation_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(["name", "tags"])
   |> Selecto.array_manipulate([
     {:array_append, "tags", "featured_livebook", [as: "tags_plus_featured"]},
@@ -229,7 +229,7 @@ ArrayLab.Helpers.run("Array manipulation", array_manipulation_query)
 
 ```elixir
 unnest_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select([
     "name",
     {:field, {:raw_sql, "product_tag"}, "product_tag"}
@@ -248,7 +248,7 @@ This uses `lateral_join/5` directly instead of `unnest/2` convenience.
 
 ```elixir
 lateral_unnest_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select([
     "name",
     {:field, {:raw_sql, "tag_expanded"}, "product_tag"}
@@ -267,7 +267,7 @@ Use lateral function form to generate per-row derived slots from each product id
 
 ```elixir
 generate_series_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select([
     "id",
     "name",
@@ -289,7 +289,7 @@ distribution.
 
 ```elixir
 tag_frequency_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.unnest("tags", as: "tag")
   |> Selecto.select([
     {:field, {:raw_sql, "tag"}, "tag"},
@@ -309,7 +309,7 @@ attribute questions.
 
 ```elixir
 hybrid_array_json_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(["id", "name", "tags", "metadata"])
   |> Selecto.array_filter({:array_contains, "tags", ["electronics"]})
   |> Selecto.json_filter({:json_contains, "metadata", %{"warehouse" => %{"zone" => "in_stock"}}})
@@ -326,7 +326,7 @@ values.
 
 ```elixir
 array_shape_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.unnest("tags", as: "tag", ordinality: "tag_position")
   |> Selecto.select([
     "id",

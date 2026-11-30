@@ -234,7 +234,7 @@ Use `json_select` to project JSON paths into result columns alongside standard r
 import Selecto.ExprMacros
 
 json_extract_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([name, sku, price]))
   |> Selecto.json_select([
     {:json_extract_text, "metadata", "$.price_band", as: "price_band"},
@@ -255,7 +255,7 @@ Use `json_filter` with containment to keep only products whose JSON metadata dec
 import Selecto.ExprMacros
 
 json_filter_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([name, sku, price]))
   |> Selecto.json_select([
     {:json_extract_text, "metadata", "$.price_band", as: "price_band"},
@@ -277,7 +277,7 @@ Apply `json_order_by` to sort by JSON path output after relational ordering.
 import Selecto.ExprMacros
 
 json_order_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([name, sku, price]))
   |> Selecto.json_select([
     {:json_extract_text, "metadata", "$.warehouse.zone", as: "warehouse_zone"},
@@ -299,7 +299,7 @@ Combine relational filters, JSON filters, JSON projections, and mixed ordering i
 import Selecto.ExprMacros
 
 combined_json_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([name, sku, price, active]))
   |> Selecto.json_select([
     {:json_extract_text, "metadata", "$.price_band", as: "price_band"},
@@ -340,7 +340,7 @@ optional_key_seed =
 IO.puts("Optional promo_code keys refreshed: #{optional_key_seed.num_rows}")
 
 json_existence_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([name, sku, price, featured]))
   |> Selecto.json_select([
     {:json_extract_text, "metadata", "$.promo_code", as: "promo_code"},
@@ -364,7 +364,7 @@ JsonLab.Helpers.run("JSON path existence + path match", json_existence_query)
 import Selecto.ExprMacros
 
 premium_by_json_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([name, sku, price]))
   |> Selecto.json_select([{:json_extract_text, "metadata", "$.price_band", as: "price_band"}])
   |> Selecto.json_filter({:json_contains, "metadata", %{"price_band" => "premium"}})
@@ -372,7 +372,7 @@ premium_by_json_query =
   |> Selecto.limit(20)
 
 premium_by_relational_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([name, sku, price]))
   |> Selecto.filter(where(price >= 100))
   |> Selecto.order_by(order_by([desc(price), asc(id)]))
@@ -398,7 +398,7 @@ When shaping, use explicit field selectors for JSON paths (rather than alias-onl
 import Selecto.ExprMacros
 
 json_shaped_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.json_select([
     {:json_extract_text, "metadata", "$.price_band", as: "price_band"},
     {:json_extract_text, "metadata", "$.warehouse.zone", as: "warehouse_zone"}
@@ -424,7 +424,7 @@ price bands as dimensions.
 
 ```elixir
 json_category_agg_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select([
     {:field, "metadata.price_band", "price_band"},
     {:field, {:count, "*"}, "product_count"}
@@ -446,7 +446,7 @@ Extract metadata, then add a window rank within the extracted cohort.
 
 ```elixir
 json_window_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select([
     "name",
     "sku",
@@ -471,7 +471,7 @@ Kino table.
 
 ```elixir
 relational_compare_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([name, sku, price, active]))
   |> Selecto.order_by(order_by([desc(price), asc(id)]))
   |> Selecto.limit(10)
@@ -512,7 +512,7 @@ requested_path_key = "warehouse_zone"
 case Map.fetch(allowed_json_paths, requested_path_key) do
   {:ok, json_path} ->
     validated_path_query =
-      Selecto.configure(config.product_domain, config.repo)
+      Selecto.configure!(config.product_domain, config.repo)
       |> Selecto.select(select([name, sku]))
       |> Selecto.json_select([{:json_extract_text, "metadata", json_path, as: requested_path_key}])
       |> Selecto.limit(8)
@@ -589,7 +589,7 @@ selected_path_key =
   end
 
 selected_path_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(select([name, sku]))
   |> Selecto.json_select([{:json_extract_text, "metadata", allowed_json_paths[selected_path_key], as: selected_path_key}])
   |> Selecto.limit(6)

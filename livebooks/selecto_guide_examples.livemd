@@ -129,7 +129,7 @@ This section focuses on Basic Query Building. Run the examples in order and comp
 import Selecto.ExprMacros
 
 # Simple field selection
-selecto = Selecto.configure(config.product_domain, config.repo)
+selecto = Selecto.configure!(config.product_domain, config.repo)
 
 result = selecto
 |> Selecto.select(select([name, sku, price, stock_quantity]))
@@ -153,7 +153,7 @@ end
 ```elixir
 import Selecto.ExprMacros
 
-selecto = Selecto.configure(config.product_domain, config.repo)
+selecto = Selecto.configure!(config.product_domain, config.repo)
 
 result = selecto
 |> Selecto.select(select([name, price, category.name, supplier.company_name]))
@@ -181,7 +181,7 @@ This section focuses on Filtering Data. Run the examples in order and compare th
 ```elixir
 import Selecto.ExprMacros
 
-selecto = Selecto.configure(config.product_domain, config.repo)
+selecto = Selecto.configure!(config.product_domain, config.repo)
 
 result = selecto
 |> Selecto.select(select([name, price, active]))
@@ -202,7 +202,7 @@ end
 ```elixir
 import Selecto.ExprMacros
 
-selecto = Selecto.configure(config.product_domain, config.repo)
+selecto = Selecto.configure!(config.product_domain, config.repo)
 
 result = selecto
 |> Selecto.select(select([name, price, stock_quantity]))
@@ -227,7 +227,7 @@ import Selecto.Sigil
 
 pattern = "%wireless%"
 
-selecto = Selecto.configure(config.product_domain, config.repo)
+selecto = Selecto.configure!(config.product_domain, config.repo)
 
 result = selecto
 |> Selecto.select(select([name, sku, price]))
@@ -245,7 +245,7 @@ end
 ### IN Operator
 
 ```elixir
-selecto = Selecto.configure(config.order_domain, config.repo)
+selecto = Selecto.configure!(config.order_domain, config.repo)
 
 result = selecto
 |> Selecto.select(["order_number", "status", "total"])
@@ -264,7 +264,7 @@ end
 ### BETWEEN Filter
 
 ```elixir
-selecto = Selecto.configure(config.product_domain, config.repo)
+selecto = Selecto.configure!(config.product_domain, config.repo)
 
 result = selecto
 |> Selecto.select(["name", "price"])
@@ -283,7 +283,7 @@ end
 ### NULL Checks
 
 ```elixir
-selecto = Selecto.configure(config.order_domain, config.repo)
+selecto = Selecto.configure!(config.order_domain, config.repo)
 
 result = selecto
 |> Selecto.select(["order_number", "status", "shipped_at"])
@@ -302,7 +302,7 @@ end
 ### OR Conditions
 
 ```elixir
-selecto = Selecto.configure(config.order_domain, config.repo)
+selecto = Selecto.configure!(config.order_domain, config.repo)
 
 result = selecto
 |> Selecto.select(["order_number", "status", "total"])
@@ -328,7 +328,7 @@ This section focuses on Sorting and Pagination. Run the examples in order and co
 ### Sorting Results
 
 ```elixir
-selecto = Selecto.configure(config.product_domain, config.repo)
+selecto = Selecto.configure!(config.product_domain, config.repo)
 
 result = selecto
 |> Selecto.select(["name", "category.name", "price"])
@@ -359,7 +359,7 @@ For insertion drift and a keyset alternative, see the
 page = 2
 per_page = 10
 
-selecto = Selecto.configure(config.product_domain, config.repo)
+selecto = Selecto.configure!(config.product_domain, config.repo)
 
 result = selecto
 |> Selecto.select(["name", "sku", "price"])
@@ -385,7 +385,7 @@ This section focuses on Aggregates and Grouping. Run the examples in order and c
 ```elixir
 import Selecto.ExprMacros
 
-selecto = Selecto.configure(config.product_domain, config.repo)
+selecto = Selecto.configure!(config.product_domain, config.repo)
 
 result = selecto
 |> Selecto.select(
@@ -416,7 +416,7 @@ end
 ```elixir
 import Selecto.ExprMacros
 
-selecto = Selecto.configure(config.product_domain, config.repo)
+selecto = Selecto.configure!(config.product_domain, config.repo)
 
 result = selecto
 |> Selecto.select(
@@ -446,7 +446,7 @@ end
 ### Count Distinct
 
 ```elixir
-selecto = Selecto.configure(config.order_domain, config.repo)
+selecto = Selecto.configure!(config.order_domain, config.repo)
 
 result = selecto
 |> Selecto.select([
@@ -476,7 +476,7 @@ This section focuses on Joins and Associations. Run the examples in order and co
 ### Basic Joins (automatic via dot notation)
 
 ```elixir
-selecto = Selecto.configure(config.order_domain, config.repo)
+selecto = Selecto.configure!(config.order_domain, config.repo)
 
 result = selecto
 |> Selecto.select([
@@ -505,7 +505,7 @@ end
 ```elixir
 import Selecto.ExprMacros
 
-selecto = Selecto.configure(config.order_domain, config.repo)
+selecto = Selecto.configure!(config.order_domain, config.repo)
 
 result = selecto
 |> Selecto.select(
@@ -535,7 +535,7 @@ end
 This section focuses on Employees with Manager (Self-Join). Run the examples in order and compare the generated SQL checks with the returned rows to connect API calls to query behavior.
 
 ```elixir
-selecto = Selecto.configure(config.employee_domain, config.repo)
+selecto = Selecto.configure!(config.employee_domain, config.repo)
 
 result = selecto
 |> Selecto.select([
@@ -568,7 +568,7 @@ This section focuses on Advanced Queries. Run the examples in order and compare 
 ### Sales by Status
 
 ```elixir
-selecto = Selecto.configure(config.order_domain, config.repo)
+selecto = Selecto.configure!(config.order_domain, config.repo)
 
 result = selecto
 |> Selecto.select([
@@ -594,7 +594,7 @@ end
 ### Top Selling Products (via Order Items)
 
 ```elixir
-selecto = Selecto.configure(config.order_items_domain, config.repo)
+selecto = Selecto.configure!(config.order_items_domain, config.repo)
 
 result = selecto
 |> Selecto.select([
@@ -621,7 +621,7 @@ end
 ### Department Salary Summary
 
 ```elixir
-selecto = Selecto.configure(config.employee_domain, config.repo)
+selecto = Selecto.configure!(config.employee_domain, config.repo)
 
 result = selecto
 |> Selecto.select([
@@ -658,7 +658,7 @@ The order filter becomes the retarget context. The retargeted query is rooted at
 
 ```elixir
 retarget_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.filter({"status", "delivered"})
   |> Selecto.retarget(:order_items, strategy: :exists)
   |> Selecto.select(["product_id", "quantity", "line_total"])
@@ -685,7 +685,7 @@ end
 
 ```elixir
 subselect_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["order_number", "status", "total"])
   |> Selecto.filter({"status", {:in, ["processing", "shipped"]}})
   |> Selecto.subselect(
@@ -737,7 +737,7 @@ This section focuses on Composable Query Patterns. Run the examples in order and
 ```elixir
 defmodule ProductQueries do
   def base_query(repo, domain) do
-    selecto = Selecto.configure(domain, repo)
+    selecto = Selecto.configure!(domain, repo)
     selecto
   end
 
@@ -783,7 +783,7 @@ end
 ```elixir
 defmodule ProductSearch do
   def search(repo, domain, params \\ %{}) do
-    selecto = Selecto.configure(domain, repo)
+    selecto = Selecto.configure!(domain, repo)
 
     selecto
     |> Selecto.select(["id", "name", "sku", "price", "stock_quantity", "category.name"])
@@ -861,7 +861,7 @@ This section focuses on Output Formats. Run the examples in order and compare th
 ### Transform to Maps
 
 ```elixir
-selecto = Selecto.configure(config.product_domain, config.repo)
+selecto = Selecto.configure!(config.product_domain, config.repo)
 
 {:ok, {rows, columns, aliases}} = selecto
 |> Selecto.select(["name", "sku", "price", "stock_quantity"])
@@ -882,7 +882,7 @@ end)
 ### Create a Summary Table with Kino
 
 ```elixir
-selecto = Selecto.configure(config.product_domain, config.repo)
+selecto = Selecto.configure!(config.product_domain, config.repo)
 
 {:ok, {rows, _columns, aliases}} = selecto
 |> Selecto.select([
@@ -942,7 +942,7 @@ defmodule SalesDashboard do
   end
 
   defp show_overall_stats(config) do
-    selecto = Selecto.configure(config.order_domain, config.repo)
+    selecto = Selecto.configure!(config.order_domain, config.repo)
 
     {:ok, {[[orders, customers, revenue, avg]], _, _}} = selecto
     |> Selecto.select([
@@ -960,7 +960,7 @@ defmodule SalesDashboard do
   end
 
   defp show_status_breakdown(config) do
-    selecto = Selecto.configure(config.order_domain, config.repo)
+    selecto = Selecto.configure!(config.order_domain, config.repo)
 
     {:ok, {rows, _, _}} = selecto
     |> Selecto.select([
@@ -978,7 +978,7 @@ defmodule SalesDashboard do
   end
 
   defp show_tier_analysis(config) do
-    selecto = Selecto.configure(config.order_domain, config.repo)
+    selecto = Selecto.configure!(config.order_domain, config.repo)
 
     {:ok, {rows, _, _}} = selecto
     |> Selecto.select([
@@ -997,7 +997,7 @@ defmodule SalesDashboard do
   end
 
   defp show_top_customers(config) do
-    selecto = Selecto.configure(config.order_domain, config.repo)
+    selecto = Selecto.configure!(config.order_domain, config.repo)
 
     {:ok, {rows, _, _}} = selecto
     |> Selecto.select([
@@ -1017,7 +1017,7 @@ defmodule SalesDashboard do
   end
 
   defp show_category_summary(config) do
-    selecto = Selecto.configure(config.product_domain, config.repo)
+    selecto = Selecto.configure!(config.product_domain, config.repo)
 
     {:ok, {rows, _, _}} = selecto
     |> Selecto.select([
@@ -1058,12 +1058,12 @@ Each query projects the same columns so they are compatible for set operations.
 
 ```elixir
 employees_with_manager =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.select(["id", "first_name", "last_name", "title"])
   |> Selecto.filter({"manager_id", :not_null})
 
 employees_with_direct_reports =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.join(:direct_report,
     source: "employees",
     type: :inner,
@@ -1161,9 +1161,9 @@ LIMIT 10;
 
 ```elixir
 cte_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.with_cte("manager_team_metrics", fn ->
-    Selecto.configure(config.employee_domain, config.repo)
+    Selecto.configure!(config.employee_domain, config.repo)
     |> Selecto.select([
       "manager_id",
       {:count, "*"},
@@ -1242,7 +1242,7 @@ LIMIT 15;
 
 ```elixir
 base_query = fn ->
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.select([
     "id",
     "first_name",
@@ -1254,7 +1254,7 @@ base_query = fn ->
 end
 
 recursive_query = fn _cte_ref ->
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.join(:employee_tree_sales,
     source: "employee_tree_sales",
     type: :inner,
@@ -1280,7 +1280,7 @@ recursive_query = fn _cte_ref ->
 end
 
 recursive_cte_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.with_recursive_cte("employee_tree_sales",
     base_query: base_query,
     recursive_query: recursive_query,
@@ -1338,7 +1338,7 @@ Business question: Within each department, who are the top earners and what is t
 
 ```elixir
 window_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.filter({"active", true})
   |> Selecto.select([
     "first_name",
@@ -1425,7 +1425,7 @@ seed_result =
 IO.puts("Metadata rows refreshed for JSON example: #{seed_result.num_rows}")
 
 json_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(["name", "sku", "price"])
   |> Selecto.json_select([
     {:json_extract_text, "metadata", "$.price_band", as: "price_band"},
@@ -1476,7 +1476,7 @@ Business question: Which products match target tag groups, and how many tags doe
 
 ```elixir
 array_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(["name", "sku", "tags"])
   |> Selecto.array_select([
     {:array_length, "tags", 1, as: "tag_count"},
@@ -1508,7 +1508,7 @@ end
 
 ```elixir
 unnest_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select([
     "name",
     {:field, {:raw_sql, "product_tag"}, "product_tag"}
@@ -1553,7 +1553,7 @@ Business question: Show active products and each tag as a row, using explicit `l
 
 ```elixir
 lateral_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select([
     "name",
     {:field, {:raw_sql, "tag_expanded"}, "product_tag"}
@@ -1597,7 +1597,7 @@ Business question: Label each order as `high_value`, `medium_value`, or `low_val
 
 ```elixir
 case_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["order_number", "status", "total"])
   |> Selecto.case_when_select([
     {[{"total", {:>=, Decimal.new("1000")}}], "high_value"},
@@ -1641,7 +1641,7 @@ Business question: Can we map raw order status values to display labels without 
 
 ```elixir
 values_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_values(
     [
       ["processing", "In Progress"],
@@ -1702,20 +1702,20 @@ alias Selecto.Advanced.CTE
 
 high_value_orders_cte =
   CTE.create_cte("high_value_orders", fn ->
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select(["id", "customer_id", "total"])
     |> Selecto.filter({"total", {:>, 500}})
   end, columns: ["id", "customer_id", "total"])
 
 customer_order_counts_cte =
   CTE.create_cte("customer_order_counts", fn ->
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select(["customer_id", {:count, "*"}])
     |> Selecto.group_by(["customer_id"])
   end, columns: ["customer_id", "order_count"])
 
 multi_cte_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_ctes([high_value_orders_cte, customer_order_counts_cte],
     joins: [
       [name: "high_value_orders", type: :inner, owner_key: :id, related_key: :id, fields: :infer],
@@ -1772,7 +1772,7 @@ Business question: How can we derive multiple array-based tag projections in one
 
 ```elixir
 array_manipulate_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(["name", "tags"])
   |> Selecto.array_manipulate([
     {:array_append, "tags", "featured_livebook", [as: "tags_plus_featured"]},
@@ -1820,7 +1820,7 @@ Business question: How do we inspect runtime SQL details and safely assert one-r
 
 ```elixir
 metadata_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["order_number", "status", "total"])
   |> Selecto.filter({"status", "delivered"})
   |> Selecto.order_by({"total", :desc})
@@ -1841,7 +1841,7 @@ case Selecto.execute_with_metadata(metadata_query) do
 end
 
 one_row_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["order_number", "status", "total"])
   |> Selecto.filter({"status", "delivered"})
   |> Selecto.order_by({"total", :desc})
@@ -1858,7 +1858,7 @@ case Selecto.execute_one(one_row_query) do
 end
 
 many_rows_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["order_number", "status", "total"])
   |> Selecto.filter({"status", "delivered"})
   |> Selecto.limit(2)
@@ -1889,7 +1889,7 @@ Business question: Which customers have delivered orders above $1000, and which 
 
 ```elixir
 high_value_delivered_orders =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["customer_id", "order_number", "total"])
   |> Selecto.filter({:and, [
     {"status", "delivered"},
@@ -1899,7 +1899,7 @@ high_value_delivered_orders =
 customer_domain = Map.put_new(config.customer_domain, :schemas, %{})
 
 join_subquery_query =
-  Selecto.configure(customer_domain, config.repo)
+  Selecto.configure!(customer_domain, config.repo)
   |> Selecto.join_subquery(:high_value_delivered, high_value_delivered_orders,
     type: :inner,
     on: [%{left: "id", right: "customer_id"}]
@@ -1946,7 +1946,7 @@ Business question: Can we project the same relationship twice with separate join
 
 ```elixir
 parameterized_join_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.join_parameterize(:customer, "alias_a")
   |> Selecto.join_parameterize(:customer, "alias_b")
   |> Selecto.select([
@@ -1992,7 +1992,7 @@ order_domain_with_customer_filters =
   })
 
 tier_parameterized_query =
-  Selecto.configure(order_domain_with_customer_filters, config.repo)
+  Selecto.configure!(order_domain_with_customer_filters, config.repo)
   |> Selecto.join_parameterize(:customer, "tier_premium", tier: "premium")
   |> Selecto.join_parameterize(:customer, "tier_standard", tier: "standard")
   |> Selecto.select([
@@ -2046,7 +2046,7 @@ Business question: Can we ad-hoc join products to `reviews` even if that relatio
 
 ```elixir
 custom_join_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.join(:reviews,
     source: "reviews",
     type: :left,
@@ -2105,7 +2105,7 @@ Business question: Can we get formatted payloads directly from execution instead
 
 ```elixir
 format_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(["name", "sku", "price"])
   |> Selecto.filter({"active", true})
   |> Selecto.order_by({"name", :asc})
@@ -2171,7 +2171,7 @@ Business question: How do we use `lateral_join/5` beyond UNNEST?
 ```elixir
 # Variant A: Subquery builder form
 lateral_subquery_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select([
     "name",
     "category.name",
@@ -2180,7 +2180,7 @@ lateral_subquery_query =
   |> Selecto.filter({"active", true})
   |> Selecto.lateral_join(:left,
     fn _base_query ->
-      Selecto.configure(config.product_domain, config.repo)
+      Selecto.configure!(config.product_domain, config.repo)
       |> Selecto.select([{:count, "*"}])
       |> Selecto.filter({"active", true})
       |> Selecto.filter({:raw_sql_filter, "selecto_root.category_id = category.id"})
@@ -2209,7 +2209,7 @@ end
 
 # Variant B: Table function form (generate_series)
 generate_series_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select([
     "id",
     "name",
@@ -2352,7 +2352,7 @@ Business question: Can we map one column's discrete values to labels using a sim
 
 ```elixir
 simple_case_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["order_number", "status", "total"])
   |> Selecto.case_select("status", [
     {"processing", "Open"},
@@ -2397,7 +2397,7 @@ Business question: Can we provide VALUES data as maps and let Selecto infer the 
 
 ```elixir
 values_map_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_values(
     [
       %{status: "processing", priority_rank: 3, customer_label: "Open"},
@@ -2459,7 +2459,7 @@ Business question: Can we define join predicates explicitly with `on: [%{left: .
 
 ```elixir
 join_on_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.join(:customer_lookup,
     source: "customers",
     type: :inner,
@@ -2507,7 +2507,7 @@ Business question: Beyond maps/json/csv, can we return typed maps and lazily-con
 
 ```elixir
 advanced_format_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(["name", "price", "active"])
   |> Selecto.filter({"active", true})
   |> Selecto.order_by({"name", :asc})
@@ -2558,7 +2558,7 @@ olap_domain =
   put_in(config.order_domain, [:joins, :customer, :type], :star_dimension)
 
 olap_query =
-  Selecto.configure(olap_domain, config.repo)
+  Selecto.configure!(olap_domain, config.repo)
   |> Selecto.select(["customer.name", {:count, "*"}, {:sum, "total"}])
   |> Selecto.group_by(["customer.name"])
   |> Selecto.order_by({{:sum, "total"}, :desc})
@@ -2598,7 +2598,7 @@ hierarchy_domain =
     name_field: "first_name"
   })
 
-hierarchy_selecto = Selecto.configure(hierarchy_domain, config.repo)
+hierarchy_selecto = Selecto.configure!(hierarchy_domain, config.repo)
 manager_tree_join = Selecto.joins(hierarchy_selecto)[:manager_tree]
 
 IO.puts("\nHierarchical join metadata preview:")
@@ -2638,7 +2638,7 @@ This section focuses on Domain and Field Introspection Helpers. Run the examples
 Business question: How can a UI or service layer discover fields/joins/types without hardcoding schema details?
 
 ```elixir
-introspection_selecto = Selecto.configure(config.product_domain, config.repo)
+introspection_selecto = Selecto.configure!(config.product_domain, config.repo)
 
 source_table = Selecto.source_table(introspection_selecto)
 join_ids = introspection_selecto |> Selecto.joins() |> Map.keys()
@@ -2705,7 +2705,7 @@ This section focuses on Type Inference and Compatibility Helpers. Run the exampl
 Business question: How can we preflight types for dynamic query builders (for example, UI condition builders)?
 
 ```elixir
-type_selecto = Selecto.configure(config.product_domain, config.repo)
+type_selecto = Selecto.configure!(config.product_domain, config.repo)
 
 {:ok, price_type} = Selecto.infer_type(type_selecto, "price")
 {:ok, count_type} = Selecto.infer_type(type_selecto, {:count, "*"})
@@ -2742,7 +2742,7 @@ Business question: When should we use `gen_sql/2` instead of `to_sql/1`?
 
 ```elixir
 gen_sql_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["order_number", "total", "customer.tier"])
   |> Selecto.filter({"status", "delivered"})
   |> Selecto.order_by({"total", :desc})
@@ -2796,12 +2796,12 @@ Business question: How do we express subquery membership and text search using t
 
 ```elixir
 premium_customers_subquery =
-  Selecto.configure(config.customer_domain, config.repo)
+  Selecto.configure!(config.customer_domain, config.repo)
   |> Selecto.select(["id"])
   |> Selecto.filter({"tier", "premium"})
 
 subquery_filter_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["order_number", "customer_id", "status", "total"])
   |> Selecto.filter({"customer_id", {:subquery, :in, premium_customers_subquery}})
   |> Selecto.order_by({"total", :desc})
@@ -2824,7 +2824,7 @@ case SelectoLivebooks.LivebookHelpers.execute_with_checks(subquery_filter_query,
 end
 
 text_search_query =
-  Selecto.configure(config.product_domain, config.repo)
+  Selecto.configure!(config.product_domain, config.repo)
   |> Selecto.select(["name", "description"])
   |> Selecto.filter({"name", {:text_search, "wireless"}})
   |> Selecto.limit(10)
@@ -2887,7 +2887,7 @@ snowflake_domain =
     })
   )
 
-snowflake_selecto = Selecto.configure(snowflake_domain, config.repo)
+snowflake_selecto = Selecto.configure!(snowflake_domain, config.repo)
 snowflake_join = Selecto.joins(snowflake_selecto)[:product]
 
 snowflake_query =
@@ -2938,7 +2938,7 @@ removed_form =
 
 removed_refusal =
   try do
-    Selecto.configure(removed_form, config.repo)
+    Selecto.configure!(removed_form, config.repo)
     raise "normalization_joins should be refused"
   rescue
     error in Selecto.DomainValidator.ValidationError -> Exception.message(error)
@@ -3033,7 +3033,7 @@ compared =
       {"Snowflake (:snowflake_dimension)", snowflake_domain}
     ],
     fn {label, domain} ->
-      selecto = Selecto.configure(domain, config.repo)
+      selecto = Selecto.configure!(domain, config.repo)
       query = build_query.(selecto)
       {sql, params} = Selecto.to_sql(query)
       join_meta = Selecto.joins(selecto)[:customer]
@@ -3130,7 +3130,7 @@ Enum.each(hierarchy_variants, fn {label, join_config} ->
 
   case label do
     :adjacency_list ->
-      selecto = Selecto.configure(domain, config.repo)
+      selecto = Selecto.configure!(domain, config.repo)
       join_meta = Selecto.joins(selecto)[:manager_tree]
 
       hierarchy_fields =
@@ -3151,7 +3151,7 @@ Enum.each(hierarchy_variants, fn {label, join_config} ->
     removed ->
       message =
         try do
-          Selecto.configure(domain, config.repo)
+          Selecto.configure!(domain, config.repo)
           raise "#{removed} should be refused"
         rescue
           error in Selecto.DomainValidator.ValidationError -> Exception.message(error)
@@ -3181,7 +3181,7 @@ adjacency_domain =
   })
 
 adjacency_query =
-  Selecto.configure(adjacency_domain, config.repo)
+  Selecto.configure!(adjacency_domain, config.repo)
   |> Selecto.select([
     "id",
     "first_name",
@@ -3239,7 +3239,7 @@ tenant_domain =
   |> put_in([:source, :tenant_field], "customer_id")
 
 tenant_query =
-  Selecto.configure(tenant_domain, config.repo)
+  Selecto.configure!(tenant_domain, config.repo)
   |> Selecto.with_tenant(%{
     tenant_id: 1,
     tenant_field: "customer_id",
@@ -3274,7 +3274,7 @@ Business question: What happens if a tenant-required domain reaches execution pl
 
 ```elixir
 missing_scope_query =
-  Selecto.configure(tenant_domain, config.repo)
+  Selecto.configure!(tenant_domain, config.repo)
   |> Selecto.select(["order_number", "total"])
   |> Selecto.limit(3)
 
@@ -3327,7 +3327,7 @@ udf_domain =
   })
 
 udf_query =
-  Selecto.configure(udf_domain, config.repo)
+  Selecto.configure!(udf_domain, config.repo)
   |> Selecto.select([
     Selecto.Expr.as(Selecto.udf("lower_text", ["name"]), "normalized_name"),
     "sku",
@@ -3360,7 +3360,7 @@ types alone does not add SQL casts or rename a database function's output.
 
 ```elixir
 table_udf_query =
-  Selecto.configure(udf_domain, config.repo)
+  Selecto.configure!(udf_domain, config.repo)
   |> Selecto.with_lateral(Selecto.udf_table("metadata_pairs", ["metadata"]),
     as: "metadata_pair",
     join_type: :left

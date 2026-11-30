@@ -265,9 +265,9 @@ Create a CTE that aggregates direct reports per manager, then join it back to em
 
 ```elixir
 manager_metrics_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.with_cte("manager_team_metrics", fn ->
-    Selecto.configure(config.employee_domain, config.repo)
+    Selecto.configure!(config.employee_domain, config.repo)
     |> Selecto.select([
       "manager_id",
       {:count, "*"},
@@ -299,9 +299,9 @@ Build a customer-level revenue CTE, join it to orders, and filter for high-value
 
 ```elixir
 customer_spend_cte_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_cte("customer_spend", fn ->
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select([
       "customer_id",
       {:count, "*"},
@@ -335,7 +335,7 @@ This example anchors on one email and expands the reporting tree recursively thr
 anchor_email = "sarah.connor@company.com"
 
 base_query = fn ->
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.select([
     "id",
     "first_name",
@@ -347,7 +347,7 @@ base_query = fn ->
 end
 
 recursive_query = fn _cte_ref ->
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.join(:employee_tree,
     source: "employee_tree",
     type: :inner,
@@ -372,7 +372,7 @@ recursive_query = fn _cte_ref ->
 end
 
 recursive_tree_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.with_recursive_cte("employee_tree",
     base_query: base_query,
     recursive_query: recursive_query,
@@ -403,20 +403,20 @@ alias Selecto.Advanced.CTE
 
 high_value_orders_cte =
   CTE.create_cte("high_value_orders", fn ->
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select(["id", "customer_id", "total"])
     |> Selecto.filter({"total", {:>, 500}})
   end, columns: ["id", "customer_id", "total"])
 
 customer_order_counts_cte =
   CTE.create_cte("customer_order_counts", fn ->
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select(["customer_id", {:count, "*"}])
     |> Selecto.group_by(["customer_id"])
   end, columns: ["customer_id", "order_count"])
 
 multi_cte_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_ctes([high_value_orders_cte, customer_order_counts_cte],
     joins: [
       [name: "high_value_orders", type: :inner, owner_key: :id, related_key: :id, fields: :infer],
@@ -452,20 +452,20 @@ alias Selecto.Advanced.CTE
 
 high_value_orders_cte_shape =
   CTE.create_cte("high_value_orders", fn ->
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select(["id", "customer_id", "total"])
     |> Selecto.filter({"total", {:>, 500}})
   end, columns: ["id", "customer_id", "total"])
 
 customer_order_counts_cte_shape =
   CTE.create_cte("customer_order_counts", fn ->
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select(["customer_id", {:count, "*"}])
     |> Selecto.group_by(["customer_id"])
   end, columns: ["customer_id", "order_count"])
 
 multi_cte_shape_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_ctes([high_value_orders_cte_shape, customer_order_counts_cte_shape],
     joins: [
       [name: "high_value_orders", type: :inner, owner_key: :id, related_key: :id, fields: :infer],
@@ -508,9 +508,9 @@ analysis from the staged relation.
 import Selecto.ExprMacros
 
 delivered_tier_pivot_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_cte("delivered_orders", fn ->
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select(select([id, customer_id, total]))
     |> Selecto.filter(where(status == "delivered"))
   end,
@@ -533,9 +533,9 @@ rows.
 import Selecto.ExprMacros
 
 monthly_rank_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_cte("monthly_orders", fn ->
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select([
       {:field, {:raw_sql, "MIN(id)"}, "representative_order_id"},
       {:field, {:raw_sql, "date_trunc('month', inserted_at)"}, "order_month"}
@@ -570,9 +570,9 @@ shape makes the business step easier to review.
 import Selecto.ExprMacros
 
 inline_high_value_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.join_subquery(:high_value_inline,
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select(select([id, total]))
     |> Selecto.filter(where(total >= 250)),
     type: :inner,
@@ -636,9 +636,9 @@ read and harder to confuse with base-table fields.
 
 ```elixir
 named_columns_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_cte("customer_order_summary", fn ->
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select([
       "customer_id",
       {:field, {:raw_sql, "COUNT(*)"}, "summary_order_count"},

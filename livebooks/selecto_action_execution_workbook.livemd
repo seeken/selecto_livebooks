@@ -26,7 +26,7 @@ Code.require_file(Path.expand("support/action_fixture.exs", __DIR__))
 connection = SelectoLivebooks.ActionFixture.connect!()
 domain = SelectoLivebooks.ActionFixture.domain()
 runtime = Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, connection)
-target = Selecto.configure(domain, runtime)
+target = Selecto.configure!(domain, runtime)
 
 defmodule ApprovalHost do
   @behaviour SelectoUpdato.ActionExecutionAdapter

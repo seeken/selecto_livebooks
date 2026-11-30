@@ -81,7 +81,7 @@ domain = %{
 }
 
 runtime = Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, :compile_only)
-base = Selecto.configure(domain, runtime, mode: :strict)
+base = Selecto.configure!(domain, runtime, mode: :strict)
 ```
 
 ## 2) Apply a view with typed external parameters

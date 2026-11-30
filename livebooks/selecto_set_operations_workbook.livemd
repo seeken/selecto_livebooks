@@ -153,12 +153,12 @@ Both cohorts select the same columns so they can participate in set operations.
 import Selecto.ExprMacros
 
 employees_with_manager =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.select(select([id, first_name, last_name, title]))
   |> Selecto.filter(where(not is_nil(manager_id)))
 
 employees_with_direct_reports =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.join(:direct_report,
     source: "employees",
     type: :inner,
@@ -305,13 +305,13 @@ customer_domain_for_set_ops = %{
 }
 
 employees_identity_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.select(select([id, first_name, last_name, department]))
   |> Selecto.filter(where(not is_nil(id)))
   |> Selecto.limit(25)
 
 customers_identity_query =
-  Selecto.configure(customer_domain_for_set_ops, config.repo)
+  Selecto.configure!(customer_domain_for_set_ops, config.repo)
   |> Selecto.select(select([id, name, email, country]))
   |> Selecto.filter(where(not is_nil(id)))
   |> Selecto.limit(25)
@@ -345,12 +345,12 @@ import Selecto.ExprMacros
 
 build_base_cohorts = fn ->
   employees_with_manager_local =
-    Selecto.configure(config.employee_domain, config.repo)
+    Selecto.configure!(config.employee_domain, config.repo)
     |> Selecto.select(select([id, first_name, last_name, title]))
     |> Selecto.filter(where(not is_nil(manager_id)))
 
   employees_with_direct_reports_local =
-    Selecto.configure(config.employee_domain, config.repo)
+    Selecto.configure!(config.employee_domain, config.repo)
     |> Selecto.join(:direct_report,
       source: "employees",
       type: :inner,
@@ -404,9 +404,9 @@ Build cohorts through CTEs first, then combine them with set operations.
 import Selecto.ExprMacros
 
 staged_has_manager_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.with_cte("has_manager_ids", fn ->
-    Selecto.configure(config.employee_domain, config.repo)
+    Selecto.configure!(config.employee_domain, config.repo)
     |> Selecto.select(select([id]))
     |> Selecto.filter(where(not is_nil(manager_id)))
   end,
@@ -416,9 +416,9 @@ staged_has_manager_query =
   |> Selecto.select(select([id, first_name, last_name, title]))
 
 staged_is_manager_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.with_cte("manager_ids", fn ->
-    Selecto.configure(config.employee_domain, config.repo)
+    Selecto.configure!(config.employee_domain, config.repo)
     |> Selecto.select(select([manager_id]))
     |> Selecto.filter(where(not is_nil(manager_id)))
     |> Selecto.group_by(group_by([manager_id]))
@@ -447,12 +447,12 @@ itself is the thing being compared.
 
 ```elixir
 department_rows_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.select(select([department]))
   |> Selecto.filter(where(not is_nil(id)))
 
 manager_department_rows_query =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.select(select([department]))
   |> Selecto.filter(where(not is_nil(manager_id)))
 
@@ -484,12 +484,12 @@ set-op query to inspect in detail.
 
 ```elixir
 cohort_a =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.select(select([id]))
   |> Selecto.filter(where(not is_nil(id)))
 
 cohort_b =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.select(select([id]))
   |> Selecto.filter(where(not is_nil(manager_id)))
 
@@ -665,7 +665,7 @@ counts.
 
 ```elixir
 high_value_ids =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.select(select([id]))
   |> Selecto.filter(where(not is_nil(manager_id)))
 
@@ -683,12 +683,12 @@ combined result its own positional `ORDER BY`, `LIMIT`, and `OFFSET` scope.
 
 ```elixir
 engineering_employees =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.select(["id", "first_name", "last_name", "title"])
   |> Selecto.filter({"department", "Engineering"})
 
 managers_by_title =
-  Selecto.configure(config.employee_domain, config.repo)
+  Selecto.configure!(config.employee_domain, config.repo)
   |> Selecto.select(["id", "first_name", "last_name", "title"])
   |> Selecto.filter({"title", {:like, "%Manager%"}})
 

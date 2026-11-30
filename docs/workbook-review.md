@@ -205,7 +205,7 @@ not, and every rejection cell asserts its outcome. The domain-contracts workbook
 adds a short schema 2 section: a top-level `tenant`, `columns` as the field
 list, the computed fingerprint as the domain's identity, and column
 descriptions read with `Selecto.Domain.field_description/2`. The other
-workbooks still author schema 1 runtime maps, which `Selecto.configure/3`
+workbooks still author schema 1 runtime maps, which `Selecto.configure!/3`
 consumes. The five native-runtime workbooks were re-executed against each
 runtime's current `main` and record those revisions. The Perl workbook
 produced identical observations at its pin and at the current selecto-perl

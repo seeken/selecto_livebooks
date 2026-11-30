@@ -53,7 +53,7 @@ domain = %{
 }
 
 runtime = Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, :compile_only)
-base = Selecto.configure(domain, runtime)
+base = Selecto.configure!(domain, runtime)
 ```
 
 The explicit runtime chooses the SQL dialect and adapter. `:compile_only` is

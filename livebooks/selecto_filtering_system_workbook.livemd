@@ -90,7 +90,7 @@ Use direct equality and numeric comparisons to narrow results quickly.
 import Selecto.ExprMacros
 
 basic_filter_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, status, total, shipping_country]))
   |> Selecto.filter(where(status == "delivered" and total > 100))
   |> Selecto.order_by(order_by([desc(total)]))
@@ -111,7 +111,7 @@ alias Selecto.Expr, as: X
 statuses = ["processing", "shipped", "delivered"]
 
 membership_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([id, order_number, status, total]))
   |> Selecto.filter(X.in("status", statuses))
   |> Selecto.filter(where(id >= 1 and id <= 50))
@@ -121,7 +121,7 @@ membership_query =
 FilteringLab.Helpers.run("Membership + range", membership_query)
 
 not_in_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, status, total]))
   |> Selecto.filter(where(not_in(status, ["cancelled", "returned"])))
   |> Selecto.order_by(order_by([desc(inserted_at)]))
@@ -142,7 +142,7 @@ name_pattern = "%a%"
 country_pattern = "%U%"
 
 string_filter_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, customer.name, shipping_country]))
   |> Selecto.filter(~SELECTO"case_insensitive_like(customer.name, ^name_pattern) or like(shipping_country, ^country_pattern)")
   |> Selecto.order_by(order_by([desc(inserted_at)]))
@@ -159,7 +159,7 @@ Use `nil` for `IS NULL` and `:not_null` for `IS NOT NULL`.
 import Selecto.ExprMacros
 
 null_filter_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, status, shipped_at, delivered_at]))
   |> Selecto.filter(where(not is_nil(shipped_at) and is_nil(delivered_at)))
   |> Selecto.order_by(order_by([desc(inserted_at)]))
@@ -176,7 +176,7 @@ Build expressive boolean logic trees with nested operators.
 import Selecto.ExprMacros
 
 logical_filter_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, status, total, customer.tier, shipping_country]))
   |> Selecto.filter(
     where(total >= 50 and (status == "processing" or status == "shipped") and shipping_country != "Antarctica")
@@ -197,7 +197,7 @@ import Selecto.ExprMacros
 alias Selecto.Expr, as: X
 
 join_filter_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, customer.name, customer.tier, order_items.quantity, order_items.line_total]))
   |> Selecto.filter(X.in("customer.tier", ["gold", "platinum", "premium"]))
   |> Selecto.filter(where(order_items.quantity > 1))
@@ -217,7 +217,7 @@ import Selecto.ExprMacros
 alias Selecto.Expr, as: X
 
 base_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, status, total, shipping_country]))
   |> Selecto.order_by(order_by([desc(inserted_at)]))
   |> Selecto.limit(10)
@@ -252,12 +252,12 @@ customer_subquery_domain = %{
 }
 
 eligible_customers_subquery =
-  Selecto.configure(customer_subquery_domain, config.repo)
+  Selecto.configure!(customer_subquery_domain, config.repo)
   |> Selecto.select(["id"])
   |> Selecto.filter({"tier", {:in, ["gold", "platinum"]}})
 
 subquery_filter_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["order_number", "status", "total", "customer.name", "customer.tier"])
   |> Selecto.filter({"customer_id", {:subquery, :in, eligible_customers_subquery}})
   |> Selecto.order_by({"total", :desc})
@@ -319,7 +319,7 @@ metadata_refresh =
 IO.puts("Product metadata refreshed for filter demo: #{metadata_refresh.num_rows}")
 
 json_array_filter_query =
-  Selecto.configure(product_filter_domain, config.repo)
+  Selecto.configure!(product_filter_domain, config.repo)
   |> Selecto.select(["name", "price", "tags", "active"])
   |> Selecto.json_select([
     {:json_extract_text, "metadata", "$.price_band", as: "price_band"},
@@ -349,14 +349,14 @@ as the matching target filter.
 import Selecto.ExprMacros
 
 retarget_pre_filter_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.filter(where(status == "delivered"))
   |> Selecto.retarget(:order_items, strategy: :exists)
   |> Selecto.select(select([product_id, quantity, line_total]))
   |> Selecto.limit(10)
 
 retarget_pre_and_post_filter_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.filter(where(status == "delivered"))
   |> Selecto.retarget(:order_items, strategy: :exists)
   |> Selecto.post_retarget_filter({"quantity", 2})
@@ -364,14 +364,14 @@ retarget_pre_and_post_filter_query =
   |> Selecto.limit(10)
 
 retarget_post_only_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.retarget(:order_items, strategy: :exists)
   |> Selecto.post_retarget_filter({"quantity", 2})
   |> Selecto.select(select([product_id, quantity, line_total]))
   |> Selecto.limit(10)
 
 retarget_path_filter_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.filter(where(status == "delivered"))
   |> Selecto.filter(where(order_items.quantity == 2))
   |> Selecto.retarget(:order_items, strategy: :exists)
@@ -409,7 +409,7 @@ sorted by total descending.
 IO.puts("Challenge goal: " <> String.trim(challenge_goal))
 
 challenge_query_builder = fn ->
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, status, shipping_country, total]))
   |> Selecto.filter(
     where(
@@ -467,7 +467,7 @@ defmodule FilteringLab.ChallengeScoring do
 end
 
 reference_challenge_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([order_number, status, shipping_country, total]))
   |> Selecto.filter(where(status in ["delivered", "shipped"]))
   |> Selecto.filter(where(shipping_country in ["USA", "Canada"] and total >= 120))
@@ -507,7 +507,7 @@ with status <- user_filter["status"],
      {min_total, ""} <- Decimal.parse(user_filter["min_total"]),
      country when byte_size(country) <= 80 <- user_filter["country"] do
   safe_parameterized_query =
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select(select([order_number, status, total, shipping_country]))
     |> Selecto.filter(where(status == ^status))
     |> Selecto.filter(where(total >= ^min_total))
@@ -562,7 +562,7 @@ match_score_sql =
   "((selecto_root.status = 'delivered')::int + (selecto_root.total >= 250)::int + (selecto_root.shipping_country = 'USA')::int)"
 
 optional_challenge_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> then(fn query ->
     case optional_filters["status"] do
       nil -> query
@@ -619,7 +619,7 @@ unsupported_fields =
 
 if unsupported_fields == [] do
   requested_filters
-  |> Enum.reduce(Selecto.configure(config.order_domain, config.repo), fn {field, value}, query ->
+  |> Enum.reduce(Selecto.configure!(config.order_domain, config.repo), fn {field, value}, query ->
     Selecto.filter(query, allowed_filter_fields[field].(value))
   end)
   |> Selecto.select(select([order_number, status, shipping_country, total]))
@@ -640,17 +640,17 @@ country_value = "USA"
 
 equivalent_filter_queries = [
   {"macro DSL",
-   Selecto.configure(config.order_domain, config.repo)
+   Selecto.configure!(config.order_domain, config.repo)
    |> Selecto.filter(where(shipping_country == ^country_value))
    |> Selecto.select(select([order_number, shipping_country]))
    |> Selecto.limit(3)},
   {"sigil DSL",
-   Selecto.configure(config.order_domain, config.repo)
+   Selecto.configure!(config.order_domain, config.repo)
    |> Selecto.filter(~SELECTO"like(shipping_country, ^country_value)")
    |> Selecto.select(select([order_number, shipping_country]))
    |> Selecto.limit(3)},
   {"tuple form",
-   Selecto.configure(config.order_domain, config.repo)
+   Selecto.configure!(config.order_domain, config.repo)
    |> Selecto.filter({"shipping_country", country_value})
    |> Selecto.select(select([order_number, shipping_country]))
    |> Selecto.limit(3)}
@@ -687,7 +687,7 @@ form_filter_map = %{
 }
 
 form_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.filter(where(status == ^form_filter_map["status"]))
   |> Selecto.filter(where(shipping_country == ^form_filter_map["country"]))
   |> Selecto.select(select([order_number, status, shipping_country, total]))
@@ -711,7 +711,7 @@ operator_request = %{field: "status", operator: "in", value: ["processing", "shi
 case Map.fetch(allowed_operators, operator_request.operator) do
   {:ok, builder} ->
     operator_query =
-      Selecto.configure(config.order_domain, config.repo)
+      Selecto.configure!(config.order_domain, config.repo)
       |> Selecto.filter(builder.(operator_request.field, operator_request.value))
       |> Selecto.select(select([order_number, status, total]))
       |> Selecto.limit(8)

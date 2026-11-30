@@ -124,7 +124,7 @@ Start with a baseline aggregate query over all orders to get total count, distin
 import Selecto.ExprMacros
 
 global_totals_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(
     select([
       as(count(), "order_count"),
@@ -147,7 +147,7 @@ Group by `status` to build a compact operational dashboard that shows volume and
 import Selecto.ExprMacros
 
 status_summary_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([status, as(count(), "order_count"), as(sum(total), "gross_total"), as(avg(total), "avg_total")]))
   |> Selecto.group_by(group_by([status]))
   |> Selecto.order_by({{:count, "*"}, :desc})
@@ -163,7 +163,7 @@ Group across two dimensions (`shipping_country` and `status`) to inspect where o
 import Selecto.ExprMacros
 
 country_status_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([shipping_country, status, as(count(), "order_count"), as(sum(total), "gross_total")]))
   |> Selecto.group_by(group_by([shipping_country, status]))
   |> Selecto.order_by({{:sum, "total"}, :desc})
@@ -180,7 +180,7 @@ Use joined customer fields as grouping dimensions and filters while still aggreg
 import Selecto.ExprMacros
 
 tier_country_summary_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(
     select([
       customer.tier,
@@ -206,7 +206,7 @@ This cell intentionally builds the select list in stages to show composability: 
 import Selecto.ExprMacros
 
 composable_aggregate_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([status]))
   |> Selecto.select(select([as(count(), "order_count")]))
   |> Selecto.select(select([as(sum(total), "gross_total")]))
@@ -225,7 +225,7 @@ Pair `COUNT(*)` with `COUNT DISTINCT` to compare raw order volume against breadt
 import Selecto.ExprMacros
 
 distinct_reach_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(
     select([
       customer.tier,
@@ -250,7 +250,7 @@ import Selecto.ExprMacros
 alias Selecto.Expr, as: X
 
 top_products_query =
-  Selecto.configure(config.order_items_domain, config.repo)
+  Selecto.configure!(config.order_items_domain, config.repo)
   |> Selecto.select(
     select([
       product.name,
@@ -278,12 +278,12 @@ import Selecto.ExprMacros
 alias Selecto.Expr, as: X
 
 delivered_total_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([as(count(), "order_count"), as(sum(total), "gross_total"), as(avg(total), "avg_total")]))
   |> Selecto.filter(where(status == "delivered"))
 
 pending_total_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([as(count(), "order_count"), as(sum(total), "gross_total"), as(avg(total), "avg_total")]))
   |> Selecto.filter(where(status == "pending"))
 
@@ -303,7 +303,7 @@ Use `date_trunc` as a grouping selector to build month-level order trends.
 
 ```elixir
 monthly_trend_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select([
     {:field, {:raw_sql, "date_trunc('month', inserted_at)"}, "order_month"}
   ])
@@ -320,7 +320,7 @@ product contribution in one grouped query.
 
 ```elixir
 product_contribution_query =
-  Selecto.configure(config.order_items_domain, config.repo)
+  Selecto.configure!(config.order_items_domain, config.repo)
   |> Selecto.select(select([
     product.name,
     as(sum(quantity), "units_sold"),
@@ -342,7 +342,7 @@ manual column zipping.
 
 ```elixir
 chart_source_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(select([status, as(count(), "order_count"), as(sum(total), "gross_total")]))
   |> Selecto.group_by(group_by([status]))
   |> Selecto.order_by({{:sum, "total"}, :desc})

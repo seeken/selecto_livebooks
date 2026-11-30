@@ -16,7 +16,7 @@ SelectoLivebooksNotebookBootstrap.install_core!()
 
 `Selecto.Domain.validate/1` produces a normalized contract and diagnostics.
 The inspection/projection helpers can normalize without full validation, so
-validate authored input first. `Selecto.configure/3` continues to consume the
+validate authored input first. `Selecto.configure!/3` continues to consume the
 authored runtime domain; a consumer projection is a separate artifact.
 
 ```elixir
@@ -213,7 +213,7 @@ assert :invalid_column_description in error_codes.(blank_description)
 %{fingerprint: fingerprint, field_order: normalized_v2.source["fields"]}
 ```
 
-`Selecto.configure/3` still takes the authored runtime map used throughout these
+`Selecto.configure!/3` still takes the authored runtime map used throughout these
 workbooks; validate a schema 2 document at the contract boundary. A description
 is metadata like any other field property: check that a field is public before
 showing its description to someone.

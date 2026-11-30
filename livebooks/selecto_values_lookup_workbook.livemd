@@ -228,7 +228,7 @@ Define a small status-to-label table inline and join it to orders.
 import Selecto.ExprMacros
 
 status_lookup_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_values(
     [
       ["processing", "In Progress"],
@@ -262,7 +262,7 @@ Provide values as maps and let Selecto infer the columns.
 import Selecto.ExprMacros
 
 status_priority_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_values(
     [
       %{status: "processing", priority_rank: 3, customer_label: "Open"},
@@ -296,7 +296,7 @@ Create an inline table that classifies shipping countries into coarse geographic
 import Selecto.ExprMacros
 
 region_lookup_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_values(
     [
       ["USA", "North America"],
@@ -349,9 +349,9 @@ Build a high-value-order CTE, then enrich those rows with inline status-group me
 import Selecto.ExprMacros
 
 staged_lookup_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_cte("high_value_orders", fn ->
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select(select([id, status, total]))
     |> Selecto.filter(where(total >= 150))
   end,
@@ -391,7 +391,7 @@ Inline lookup rank controls display order first, then monetary value breaks ties
 import Selecto.ExprMacros
 
 priority_scored_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_values(
     [
       %{status: "processing", business_rank: 1, board_bucket: "Needs attention"},
@@ -425,7 +425,7 @@ Package lookup-enriched values into nested tuples for API-ready output structure
 
 ```elixir
 shaped_lookup_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.with_values(
     [
       %{status: "processing", priority_rank: 3, customer_label: "Open"},
@@ -467,7 +467,7 @@ lookup_version = System.get_env("VALUES_LOOKUP_VERSION", "v1")
 status_lookup_meta = ValuesLab.Helpers.status_lookup_meta(lookup_version)
 
 versioned_lookup_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> ValuesLab.Helpers.with_lookup(status_lookup_meta)
   |> Selecto.select(select([order_number, status, status_labels.status_label, total]))
   |> Selecto.order_by(order_by([desc(total)]))
@@ -509,14 +509,14 @@ Enum.each(status_rows, fn [status, status_label] ->
 end)
 
 values_lookup_compare_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> ValuesLab.Helpers.with_lookup(ValuesLab.Helpers.status_lookup_meta("v1"))
   |> Selecto.select(select([order_number, status, status_labels.status_label, total]))
   |> Selecto.order_by(order_by([desc(total)]))
   |> Selecto.limit(10)
 
 persisted_lookup_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.join(:livebook_status_lookup,
     source: "livebook_status_lookup",
     type: :left,
@@ -630,7 +630,7 @@ cancelled,Stopped
 true = header == ["status", "status_label"]
 
 csv_lookup_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> ValuesLab.Helpers.with_lookup(%{
     as: "csv_status_labels",
     columns: header,
@@ -673,7 +673,7 @@ priority sorting.
 
 ```elixir
 fulfillment_priority_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> ValuesLab.Helpers.with_lookup(ValuesLab.Helpers.status_lookup_meta("v1"))
   |> Selecto.with_values(
     [

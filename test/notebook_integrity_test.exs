@@ -119,7 +119,7 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
       |> SelectoUpdato.insert(%{external_id: "preview-2"})
 
     assert {:error,
-            %SelectoUpdato.Error{
+            %Selecto.Error{
               type: :validation,
               details: %{errors: [{["name"], "is required"}]}
             }} = SelectoUpdato.preview(missing_name, selecto, context: context)
@@ -229,6 +229,9 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
     with_env(
       %{
         "SELECTO_ECOSYSTEM_USE_LOCAL" => "0",
+        "SELECTO_ECOSYSTEM_GIT_URL" => "ssh",
+        "SELECTO_LIVE_SELECTO" => nil,
+        "SELECTO_LIVE_SELECTO_DB_POSTGRESQL" => nil,
         "SELECTO_LIVE_SELECTO_PATH" => nil,
         "SELECTO_LIVE_SELECTO_DB_POSTGRESQL_PATH" => nil,
         "SELECTO_LIVE_SELECTO_COMPONENTS_PATH" => nil
@@ -281,7 +284,7 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
 
     query =
       domain
-      |> Selecto.configure(compile_context())
+      |> Selecto.configure!(compile_context())
       |> Selecto.with_tenant(%{
         tenant_id: 1,
         tenant_field: "customer_id",
@@ -329,7 +332,7 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
 
     query =
       domain
-      |> Selecto.configure(compile_context())
+      |> Selecto.configure!(compile_context())
       |> Selecto.with_lateral(Selecto.udf_table("series", [1, 3]),
         as: "stock_bucket",
         join_type: :left
@@ -356,7 +359,7 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
   test "retarget workbook roots the query at order items with order filters as context" do
     query =
       SelectoLivebooks.Domains.OrderDomain.domain()
-      |> Selecto.configure(compile_context())
+      |> Selecto.configure!(compile_context())
       |> Selecto.filter({"status", "delivered"})
       |> Selecto.retarget(:order_items, strategy: :exists)
       |> Selecto.post_retarget_filter({"quantity", 2})
@@ -375,7 +378,7 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
   test "retarget workbook context keeps join filters" do
     {sql, params} =
       SelectoLivebooks.Domains.OrderDomain.domain()
-      |> Selecto.configure(compile_context())
+      |> Selecto.configure!(compile_context())
       |> Selecto.filter({"status", "delivered"})
       |> Selecto.filter({"customer.tier", "vip"})
       |> Selecto.retarget(:order_items)
@@ -390,7 +393,7 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
   test "selection workbook nested subselect generates child JSON aggregate" do
     query =
       SelectoLivebooks.Domains.OrderDomain.domain()
-      |> Selecto.configure(compile_context())
+      |> Selecto.configure!(compile_context())
       |> Selecto.select(["order_number", "status", "total"])
       |> Selecto.subselect([
         %{
@@ -427,13 +430,13 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
 
     high_value_delivered_orders =
       SelectoLivebooks.Domains.OrderDomain.domain()
-      |> Selecto.configure(compile_context())
+      |> Selecto.configure!(compile_context())
       |> Selecto.select(select([customer_id, order_number, total]))
       |> Selecto.filter(where(status == "delivered" and total > 500))
 
     query =
       SelectoLivebooks.Domains.CustomerDomain.domain()
-      |> Selecto.configure(compile_context())
+      |> Selecto.configure!(compile_context())
       |> Selecto.join_subquery(:high_value_delivered, high_value_delivered_orders,
         type: :inner,
         on: [%{left: "id", right: "customer_id"}]
@@ -459,7 +462,7 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
   end
 
   test "strict-mode workbook boundary compiles governed SQL and rejects caller SQL" do
-    strict_query = Selecto.configure(strict_mode_domain(), compile_context(), mode: :strict)
+    strict_query = Selecto.configure!(strict_mode_domain(), compile_context(), mode: :strict)
 
     query =
       strict_query
@@ -484,13 +487,13 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
 
     left =
       domain
-      |> Selecto.configure(compile_context())
+      |> Selecto.configure!(compile_context())
       |> Selecto.select(["title", "rental_rate"])
       |> Selecto.filter({"rating", "PG"})
 
     right =
       domain
-      |> Selecto.configure(compile_context())
+      |> Selecto.configure!(compile_context())
       |> Selecto.select(["title", "rental_rate"])
       |> Selecto.filter({"rating", "G"})
 
@@ -562,7 +565,7 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
   end
 
   test "column defaults feed the shared Aggregate and Graph analytical shape" do
-    selecto = Selecto.configure(analytics_domain(), compile_context())
+    selecto = Selecto.configure!(analytics_domain(), compile_context())
 
     assert SelectoComponents.Views.Analytic.Defaults.group_by(selecto) == [
              {"booked_at", %{"format" => "month"}},

@@ -178,7 +178,7 @@ Classify each order by monetary threshold into `high_value`, `medium_value`, or 
 
 ```elixir
 size_bucket_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["order_number", "status", "total"])
   |> Selecto.case_when_select([
     {[{"total", {:>=, Decimal.new("1000")}}], "high_value"},
@@ -197,7 +197,7 @@ Map raw `status` values into simplified workflow buckets.
 
 ```elixir
 status_bucket_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["order_number", "status", "total"])
   |> Selecto.case_select("status", [
     {"processing", "Open"},
@@ -217,7 +217,7 @@ Combine CASE output with additional relational filters to focus on high-value op
 
 ```elixir
 focused_case_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["order_number", "status", "total", "shipping_country"])
   |> Selecto.case_when_select([
     {[{"total", {:>=, Decimal.new("1000")}}], "priority"},
@@ -239,7 +239,7 @@ Run two queries (conditional case vs simple case) to compare generated SQL and o
 comparison_queries = [
   {
     "Conditional CASE",
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select(["order_number", "status", "total"])
     |> Selecto.case_when_select([
       {[{"total", {:>=, Decimal.new("1000")}}], "high_value"},
@@ -250,7 +250,7 @@ comparison_queries = [
   },
   {
     "Simple CASE",
-    Selecto.configure(config.order_domain, config.repo)
+    Selecto.configure!(config.order_domain, config.repo)
     |> Selecto.select(["order_number", "status", "total"])
     |> Selecto.case_select("status", [
       {"processing", "Open"},
@@ -276,7 +276,7 @@ reporting.
 
 ```elixir
 case_window_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select(["order_number", "status", "total"])
   |> Selecto.case_when_select([
     {[{"total", {:>=, 500}}], "enterprise"},
@@ -301,7 +301,7 @@ summary analysis.
 
 ```elixir
 tiered_order_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.case_when_select([
     {[{"total", {:>=, 500}}], "enterprise"},
     {[{"total", {:>=, 200}}], "growth"},
@@ -323,7 +323,7 @@ containers for downstream UI or API consumption.
 
 ```elixir
 case_shape_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select_shape([
     "order_number",
     {
@@ -364,7 +364,7 @@ END
 """
 
 threshold_challenge_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select([
     "order_number",
     "total",
@@ -383,7 +383,7 @@ full predicates, which is better for ranges and compound rules.
 
 ```elixir
 simple_case_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select([
     "order_number",
     "status",
@@ -395,7 +395,7 @@ simple_case_query =
   |> Selecto.limit(6)
 
 searched_case_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select([
     "order_number",
     "total",
@@ -417,7 +417,7 @@ Use CASE in `ORDER BY` to sort operational priority before ordinary tie-breakers
 
 ```elixir
 priority_order_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select([
     "order_number",
     "status",
@@ -455,7 +455,7 @@ premium_threshold = read_input_or_default.(premium_input, 750)
 growth_threshold = read_input_or_default.(growth_input, 300)
 
 interactive_threshold_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select([
     "order_number",
     "total",
@@ -476,7 +476,7 @@ CASE expressions are a useful way to make nullable lifecycle dates explicit.
 
 ```elixir
 nullable_date_bucket_query =
-  Selecto.configure(config.order_domain, config.repo)
+  Selecto.configure!(config.order_domain, config.repo)
   |> Selecto.select([
     "order_number",
     "status",
