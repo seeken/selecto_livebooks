@@ -41,7 +41,7 @@ disagreeing required tenant filter is refused as a mismatch.
 
 ```elixir
 assert {:error, %Selecto.Error{type: :validation_error}} = Selecto.validate_tenant_scope(base)
-assert_raise RuntimeError, ~r/Tenant scope is required but missing/, fn ->
+assert_raise Selecto.Error, ~r/Tenant scope is required but missing/, fn ->
   base |> Selecto.select(["id"]) |> Selecto.to_sql()
 end
 

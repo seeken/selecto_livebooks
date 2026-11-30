@@ -560,6 +560,7 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
            |> Enum.map(&elem(&1, 0)) == [
              :selecto,
              :selecto_db_postgresql,
+             :selecto_templates,
              :selecto_components
            ]
   end
