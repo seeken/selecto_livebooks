@@ -161,7 +161,7 @@ forbid_domain_sql_rejection =
 
     :unexpectedly_allowed
   rescue
-    error in Selecto.PolicyViolation -> Exception.message(error)
+    error in Selecto.Error -> Exception.message(error)
   end
 
 assert forbid_domain_sql_rejection =~ "domain_sql: :forbid"
