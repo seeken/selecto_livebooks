@@ -102,7 +102,7 @@ assert result.affected_rows == 1
 after_approval = snapshot.()
 assert [1, 101, "approved", true, 17] in after_approval
 
-assert {:error, %SelectoUpdato.Error{type: :cardinality_mismatch,
+assert {:error, %Selecto.Error{type: :cardinality_mismatch,
   details: %{expected: {:exactly, 1}, actual: 0}}} = SelectoUpdato.ActionExecutionAdapter.execute(
   ApprovalHost, plan, context, capability_resolver: policy)
 assert snapshot.() == after_approval
@@ -120,7 +120,7 @@ stale_plan = plan_for.(4)
 Postgrex.query!(connection, "UPDATE livebook_approvals SET ready = false WHERE id = 4", [])
 before_rejections = snapshot.()
 for rejected_plan <- [stale_plan, plan_for.(3), plan_for.(5)] do
-  assert {:error, %SelectoUpdato.Error{type: :cardinality_mismatch,
+  assert {:error, %Selecto.Error{type: :cardinality_mismatch,
     details: %{expected: {:exactly, 1}, actual: 0}}} = SelectoUpdato.ActionExecutionAdapter.execute(
     ApprovalHost, rejected_plan, context, capability_resolver: policy)
   assert snapshot.() == before_rejections
@@ -138,7 +138,7 @@ Postgrex.query!(connection, "UPDATE livebook_approvals SET ready = true WHERE id
 before_bulk = snapshot.()
 bulk_plan = plan_for.(%{ids: [2, 4]})
 assert bulk_plan.expected_cardinality == {:exactly, 2}
-assert {:error, %SelectoUpdato.Error{type: :cardinality_mismatch,
+assert {:error, %Selecto.Error{type: :cardinality_mismatch,
   details: %{expected: {:exactly, 2}, actual: 1}}} = SelectoUpdato.ActionExecutionAdapter.execute(
   ApprovalHost, bulk_plan, context, capability_resolver: policy)
 assert snapshot.() == before_bulk
