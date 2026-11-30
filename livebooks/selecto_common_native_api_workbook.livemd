@@ -98,10 +98,12 @@ assert {:ok, :committed} = Selecto.transaction(engine, fn tx ->
   :committed
 end)
 assert Postgrex.query!(connection, "SELECT org_id,state FROM common_api_items WHERE id=4", []).rows == [[8, "archived"]]
-assert {:error, _} = Selecto.transaction(engine, fn tx ->
-  {:ok, _} = tx |> Selecto.write() |> SelectoUpdato.insert(%{id: 5, name: "Rollback"}) |> SelectoUpdato.execute()
-  raise "abort synthetic transaction"
-end)
+assert_raise RuntimeError, "abort synthetic transaction", fn ->
+  Selecto.transaction(engine, fn tx ->
+    {:ok, _} = tx |> Selecto.write() |> SelectoUpdato.insert(%{id: 5, name: "Rollback"}) |> SelectoUpdato.execute()
+    raise "abort synthetic transaction"
+  end)
+end
 assert Postgrex.query!(connection, "SELECT count(*) FROM common_api_items WHERE id=5", []).rows == [[0]]
 ```
 
