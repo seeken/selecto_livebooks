@@ -30,7 +30,7 @@
   "selecto": {:git, "https://github.com/seeken/selecto.git", "535c2d16f8bfc447e12cb33f5aae7e95891d2722", [ref: "535c2d16f8bfc447e12cb33f5aae7e95891d2722"]},
   "selecto_components": {:git, "git@github.com:seeken/selecto_components.git", "4a007347cd212c0f2bc98855a20c50ac55427131", [ref: "4a007347cd212c0f2bc98855a20c50ac55427131"]},
   "selecto_db_postgresql": {:git, "https://github.com/seeken/selecto_db_postgresql.git", "f3b945976a284d4167f25de625b50f6fb0893063", [ref: "f3b945976a284d4167f25de625b50f6fb0893063"]},
-  "selecto_templates": {:git, "https://github.com/seeken/selecto_templates.git", "889055b720ae28efaf974e981db7f350e3df4a6f", [ref: "889055b720ae28efaf974e981db7f350e3df4a6f"]},
+  "selecto_templates": {:git, "https://github.com/seeken/selecto_templates.git", "82edc38ccf366f1d2fbb517540d2685cb310bb2f", [ref: "82edc38ccf366f1d2fbb517540d2685cb310bb2f"]},
   "ssl_verify_fun": {:hex, :ssl_verify_fun, "1.1.7", "354c321cf377240c7b8716899e182ce4890c5938111a1296add3ec74cf1715df", [:make, :mix, :rebar3], [], "hexpm", "fe4c190e8f37401d30167c8c405eda19469f34577987c76dde613e838bbc67f8"},
   "telemetry": {:hex, :telemetry, "1.4.2", "a0cb522801dffb1c49fe6e30561badffc7b6d0e180db1300df759faa22062855", [:rebar3], [], "hexpm", "928f6495066506077862c0d1646609eed891a4326bee3126ba54b60af61febb1"},
   "timex": {:hex, :timex, "3.7.13", "0688ce11950f5b65e154e42b47bf67b15d3bc0e0c3def62199991b8a8079a1e2", [:mix], [{:combine, "~> 0.10", [hex: :combine, repo: "hexpm", optional: false]}, {:gettext, "~> 0.26", [hex: :gettext, repo: "hexpm", optional: false]}, {:tzdata, "~> 1.1", [hex: :tzdata, repo: "hexpm", optional: false]}], "hexpm", "09588e0522669328e973b8b4fd8741246321b3f0d32735b589f78b136e6d4c54"},
