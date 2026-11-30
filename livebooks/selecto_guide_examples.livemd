@@ -2941,7 +2941,7 @@ removed_refusal =
     Selecto.configure!(removed_form, config.repo)
     raise "normalization_joins should be refused"
   rescue
-    error in Selecto.DomainValidator.ValidationError -> Exception.message(error)
+    error in Selecto.Error -> Exception.message(error)
   end
 
 IO.puts("Refused as expected: #{removed_refusal}")
@@ -3154,7 +3154,7 @@ Enum.each(hierarchy_variants, fn {label, join_config} ->
           Selecto.configure!(domain, config.repo)
           raise "#{removed} should be refused"
         rescue
-          error in Selecto.DomainValidator.ValidationError -> Exception.message(error)
+          error in Selecto.Error -> Exception.message(error)
         end
 
       IO.puts("refused as expected: #{message}")
