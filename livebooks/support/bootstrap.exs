@@ -6,6 +6,7 @@ defmodule SelectoLivebooksNotebookBootstrap do
   @selecto_root Path.join(@workspace_root, "selecto")
   @selecto_db_postgresql_root Path.join(@workspace_root, "selecto_db_postgresql")
   @components_root Path.join(@workspace_root, "selecto_components")
+  @templates_root Path.join(@workspace_root, "selecto_templates")
 
   @pins_file Path.join(__DIR__, "dependency_pins.exs")
   @external_resource @pins_file
@@ -69,7 +70,13 @@ defmodule SelectoLivebooksNotebookBootstrap do
   end
 
   def components_deps do
-    [selecto_dep(), selecto_db_postgresql_dep(), components_dep(), {:kino, "~> 0.12"}]
+    [
+      selecto_dep(),
+      selecto_db_postgresql_dep(),
+      templates_dep(),
+      components_dep(),
+      {:kino, "~> 0.12"}
+    ]
   end
 
   def install_components! do
@@ -81,7 +88,7 @@ defmodule SelectoLivebooksNotebookBootstrap do
   end
 
   def verification_deps do
-    [selecto_dep(), selecto_db_postgresql_dep(), components_dep()]
+    [selecto_dep(), selecto_db_postgresql_dep(), templates_dep(), components_dep()]
   end
 
   def install_verification! do
@@ -122,6 +129,16 @@ defmodule SelectoLivebooksNotebookBootstrap do
       @selecto_db_postgresql_root,
       @pins.selecto_db_postgresql[:git],
       @pins.selecto_db_postgresql[:ref]
+    )
+  end
+
+  def templates_dep do
+    source_dep(
+      :selecto_templates,
+      "SELECTO_LIVE_SELECTO_TEMPLATES_PATH",
+      @templates_root,
+      @pins.selecto_templates[:git],
+      @pins.selecto_templates[:ref]
     )
   end
 

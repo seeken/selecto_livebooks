@@ -30,6 +30,7 @@ defmodule SelectoLivebooks.MixProject do
       selecto_dep(),
       selecto_db_postgresql_dep(),
       selecto_components_dep(),
+      selecto_templates_dep(),
       {:jason, "~> 1.4"},
       {:decimal, "~> 3.1 and >= 3.1.2"}
     ]
@@ -56,6 +57,14 @@ defmodule SelectoLivebooks.MixProject do
           override: true
         )
     end
+  end
+
+  defp selecto_templates_dep do
+    ecosystem_dep(:selecto_templates, "selecto_templates",
+      ref: @pins.selecto_templates[:ref],
+      override: true,
+      only: :test
+    )
   end
 
   defp selecto_components_dep do
