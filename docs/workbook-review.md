@@ -324,3 +324,15 @@ immutability and detached declarations, and use the immutable query's public
 `where` method before entering the locked-read builder. Write drafts retain
 their local one-execution lifecycle. These teaching runs do not refresh a
 central certification profile.
+
+
+## November 30, 2026 origin refresh
+
+The Perl workbook was rerun at `selecto-perl` `bf054bd` on in-memory SQLite and
+RAM-backed PostgreSQL temporary tables. All six cells pass without a local
+revision override. The seven SQLite and ten PostgreSQL observations exactly
+match the earlier `4027a4e` run. The new public read-only `contract_view` does
+not change this workbook's SQL, parameters or stored results. Its runner pin
+and source link now name that actually executed head. The other native
+workbook stamps retain their earlier executed revisions; their newer commits
+only update Perl reference pins.
