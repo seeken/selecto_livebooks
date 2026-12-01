@@ -2,7 +2,7 @@
 %{
   selecto: [
     git: "git@github.com:seeken/selecto.git",
-    ref: "535c2d16f8bfc447e12cb33f5aae7e95891d2722"
+    ref: "0be7246a3a9b021887f7da3fce2033083bd29ad4"
   ],
   selecto_db_postgresql: [
     git: "git@github.com:seeken/selecto_db_postgresql.git",
@@ -10,7 +10,7 @@
   ],
   selecto_templates: [
     git: "git@github.com:seeken/selecto_templates.git",
-    ref: "82edc38ccf366f1d2fbb517540d2685cb310bb2f"
+    ref: "804dda5ea8b3852828a47ad35c4d6cac71a526a4"
   ],
   selecto_components: [
     git: "git@github.com:seeken/selecto_components.git",
