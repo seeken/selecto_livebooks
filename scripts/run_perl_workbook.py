@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-PIN = 'bf054bd33a4fe595168720503c2423e727bcce81'
+PIN = '6e2a708428e96bab76e2de501542246c1a6fbee5'
 
 
 def main():

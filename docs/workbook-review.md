@@ -336,3 +336,13 @@ not change this workbook's SQL, parameters or stored results. Its runner pin
 and source link now name that actually executed head. The other native
 workbook stamps retain their earlier executed revisions; their newer commits
 only update Perl reference pins.
+
+## December 1, 2026 origin refresh
+
+The Perl workbook was rerun at `selecto-perl` `6e2a708` on in-memory SQLite and
+RAM-backed PostgreSQL temporary tables. All six cells pass without a local
+revision override. The seven SQLite and ten PostgreSQL observations exactly
+match a same-day rerun at `bf054bd`. The newer commits (Explorer over MCP,
+legacy-client lanes, telemetry records) do not change this workbook's SQL,
+parameters or stored results. Its runner pin and source link now name that
+executed head.
