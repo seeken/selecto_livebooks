@@ -288,6 +288,11 @@ compiles as an insert. With `delete_missing: true`, omitting item B removes it.
 PostgreSQL 17+ may use a single safe `MERGE`; older servers use the ordered
 fallback. The adapter chooses, and the graph remains atomic either way.
 
+Because `items` declares `min_items`, `max_items` and `delete_missing`, the
+final collection is checked against the rows already stored. Compiling the
+command on its own has no stored rows to check, so it stops as pending;
+`execute` reads them inside the adapter's transaction and finishes the check.
+
 ```elixir
 sync_operation =
   order_domain
@@ -302,13 +307,10 @@ sync_operation =
   })
   |> SelectoUpdato.returning([:id, :reference])
 
-{:ok, %Selecto.Write.Graph{} = sync_graph, _context} =
-  SelectoUpdato.PortableCommand.compile(sync_operation)
-
-sync_node = Enum.find(sync_graph.nodes, &(&1.id == "items"))
-:sync = sync_node.strategy
-[:id] = sync_node.identity_fields
-true = sync_node.delete_missing?
+{:error,
+ %SelectoUpdato.Error{
+   details: %{code: :required_data_rule_pending, path: [:items]}
+ }} = SelectoUpdato.PortableCommand.compile(sync_operation)
 
 {:ok, synced} = SelectoUpdato.execute(sync_operation, selecto)
 true = synced.metadata.node_strategies["items"] in [:merge, :ordered_fallback]
