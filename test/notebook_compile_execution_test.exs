@@ -17,7 +17,8 @@ defmodule SelectoLivebooks.NotebookCompileExecutionTest do
     "selecto_strict_mode_workbook.livemd",
     "selecto_components_analytics_workbook.livemd",
     "selecto_domain_extensions_workbook.livemd",
-    "selecto_verification_workbook.livemd"
+    "selecto_verification_workbook.livemd",
+    "selecto_domain_synonyms_workbook.livemd"
   ]
 
   for workbook <- @workbooks do

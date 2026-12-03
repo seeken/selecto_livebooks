@@ -23,6 +23,26 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
     end
   end
 
+  test "shared orders.json loads offline and compiles a tenant-scoped nested read" do
+    json = File.read!(Path.join(@livebook_dir, "support/orders.json"))
+    assert {:ok, domain} = Selecto.Domain.load_json(json)
+
+    {sql, params} =
+      domain
+      |> Selecto.configure!(compile_context())
+      |> Selecto.with_tenant(7)
+      |> Selecto.select(["id", "customer.company_name"])
+      |> Selecto.subselect(["lines.sku,quantity"])
+      |> Selecto.to_sql()
+
+    assert 7 in params
+    assert sql =~ "order_lines"
+
+    notebook = File.read!(Path.join(@livebook_dir, "selecto_one_domain_file_workbook.livemd"))
+    assert notebook =~ ~s/Path.expand("support\/orders.json", __DIR__)/
+    refute notebook =~ "selecto-protocol"
+  end
+
   test "default test application does not start the sample Repo" do
     assert Application.get_env(:selecto_livebooks, :start_repo) == false
     assert Process.whereis(SelectoLivebooks.Repo) == nil

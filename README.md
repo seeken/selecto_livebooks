@@ -51,6 +51,26 @@ The contract, form, authorization, evolution, and observability examples run
 without a database. Guarded action execution and co-domain lookup use temporary
 PostgreSQL fixtures. Every setup uses the same pinned dependency snapshot.
 
+## New query capabilities in 0.6.0
+
+1. [One domain file for every runtime](livebooks/selecto_one_domain_file_workbook.livemd):
+   load the shared JSON orders domain with `Selecto.Domain.load_json/1`, query it
+   with a nested `subselect`, and see the tenant scope applied (and required).
+2. [Domain synonyms](livebooks/selecto_domain_synonyms_workbook.livemd): resolve
+   the words people use to public fields, report ambiguity, withhold hidden and
+   internal columns, and refuse colliding vocabulary.
+3. [Time-aware queries](livebooks/selecto_time_aware_queries_workbook.livemd):
+   `Selecto.as_of/2` and `Selecto.timezone/2` for reproducible date shortcuts and
+   calendar periods, including a daylight-saving day.
+4. [Ranked full-text search](livebooks/selecto_text_search_ranking_workbook.livemd):
+   `Selecto.text_search_rank/3` with the text-search filter and its modes, and
+   the PostgreSQL refusal of the MySQL/SQLite JSON rowset helpers.
+5. [Paging totals and query plans](livebooks/selecto_paging_totals_and_plans_workbook.livemd):
+   exact counts and database-side sums over the same governed query, and
+   `explain`/`explain_analyze` for it.
+
+Synonyms need no database; the other four use temporary PostgreSQL tables.
+
 ## Workbook index
 
 **No database** — every Elixir cell is executed by the default test suite:
@@ -70,6 +90,7 @@ PostgreSQL fixtures. Every setup uses the same pinned dependency snapshot.
 | [Domain extensions](livebooks/selecto_domain_extensions_workbook.livemd) | View DDL compilation, explicit adapters, overlays and drift checks |
 | [Components analytics](livebooks/selecto_components_analytics_workbook.livemd) | Shared Aggregate/Graph state, defaults and URL preservation |
 | [Bounded verification](livebooks/selecto_verification_workbook.livemd) | Named finite safety models and their proof limits |
+| [Domain synonyms](livebooks/selecto_domain_synonyms_workbook.livemd) | Term resolution, ambiguity, hidden/internal/redacted columns, load-time refusals |
 
 **PostgreSQL, isolated fixtures** — fresh-session execution is opt-in:
 
@@ -82,6 +103,10 @@ PostgreSQL fixtures. Every setup uses the same pinned dependency snapshot.
 | [Updato feature tour](livebooks/selecto_updato_feature_tour.livemd) | Governed insert/update/upsert/delete, conformance and rollback |
 | [Nested writes](livebooks/selecto_updato_nested_writes_workbook.livemd) | Generated keys, owned-child synchronization and atomic graphs |
 | [Common native API](livebooks/selecto_common_native_api_workbook.livemd) | Engine-bound tenant on writes, actions, transactions and independent scopes |
+| [One domain file](livebooks/selecto_one_domain_file_workbook.livemd) | Shared JSON domain, nested subselect, optional versus required tenant scope |
+| [Time-aware queries](livebooks/selecto_time_aware_queries_workbook.livemd) | `as_of` clocks, timezones, DST-length days and refused clocks |
+| [Ranked full-text search](livebooks/selecto_text_search_ranking_workbook.livemd) | Rank plus filter, configurations, query modes and refusals |
+| [Paging totals and plans](livebooks/selecto_paging_totals_and_plans_workbook.livemd) | Counts and sums over the page query, join multiplication, EXPLAIN |
 
 **Seeded PostgreSQL reference track** — run `mix setup` in a disposable database:
 
@@ -102,7 +127,7 @@ PostgreSQL fixtures. Every setup uses the same pinned dependency snapshot.
 | [VALUES lookups](livebooks/selecto_values_lookup_workbook.livemd) | Small inline lookup relations and plan inspection |
 | [Output formats and execution](livebooks/selecto_output_formats_execution_workbook.livemd) | Result shapes, exports, stream contracts, read deadlines and measurement caveats |
 
-All 39 notebooks receive syntax/integrity checks. The seeded execution gate also
+All 44 notebooks receive syntax/integrity checks. The seeded execution gate also
 runs all 14 reference notebooks and rejects known unexpected-error markers.
 Exploratory cells and intentionally printed negative cases are not exhaustive
 correctness proofs; the new workflows additionally assert concrete outcomes.
@@ -142,7 +167,7 @@ tables; closing their Postgrex connection drops those fixtures.
 ## Verification
 
 Default: no database startup or database-creation side effect. Parses every
-notebook, runs focused API regressions, and executes all 13 database-free
+notebook, runs focused API regressions, and executes all 14 database-free
 workbooks cell by cell in fresh Elixir VMs:
 
 ```bash
@@ -150,7 +175,7 @@ mise exec -- env SELECTO_ECOSYSTEM_USE_LOCAL=1 mix test
 ```
 
 Live gate: point it at an **existing disposable** PostgreSQL database. No sample
-migrations/seeds are required for these seven workbooks:
+migrations/seeds are required for these eleven workbooks:
 
 ```bash
 mise exec -- env SELECTO_ECOSYSTEM_USE_LOCAL=1 \

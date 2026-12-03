@@ -1,0 +1,189 @@
+# New Query Capabilities: One Domain File for Every Runtime
+
+Business question: can the team describe orders once, in a plain JSON file,
+and query it from Elixir without writing a parallel Elixir domain map? Selecto
+0.6.0 adds `Selecto.Domain.load_json/1`, which reads the canonical JSON domain
+document through a closed parser and returns a domain `Selecto.configure!/3`
+accepts. The same file loads unchanged in the Go, Perl and TypeScript Selecto
+libraries.
+
+Requires an existing PostgreSQL database via `SELECTO_LIVEBOOKS_DB*`. The seed
+creates session-local **temporary tables** named like the file's tables, so
+nothing permanent is written.
+
+## Setup
+
+```elixir
+Code.require_file(Path.expand("support/bootstrap.exs", __DIR__))
+SelectoLivebooksNotebookBootstrap.install_core!()
+```
+
+## 1) Load the shared file
+
+[`support/orders.json`](support/orders.json) is the canonical example: orders
+with a `customer` (one) and `lines` (many), a tenant field on every table, and
+a small write section. Loading validates it; it opens no connection.
+
+```elixir
+import ExUnit.Assertions
+
+orders_json = File.read!(Path.expand("support/orders.json", __DIR__))
+{:ok, domain} = Selecto.Domain.load_json(orders_json)
+
+%{name: "Orders", source: %{source_table: "orders", tenant_field: "tenant_id"}} = domain
+assert Map.has_key?(domain.schemas, "lines")
+assert Map.has_key?(domain.schemas, "customers")
+domain.source.fields
+```
+
+## 2) The parser is closed
+
+A key the canonical format does not define is refused, not ignored, and so is
+malformed JSON. Both come back as a typed `Selecto.Error`.
+
+```elixir
+with_extra_key =
+  orders_json
+  |> Jason.decode!()
+  |> put_in(["source", "colour"], "blue")
+  |> Jason.encode!()
+
+{:error, %Selecto.Error{code: :invalid_domain, details: %{errors: [_ | _]}}} =
+  Selecto.Domain.load_json(with_extra_key)
+
+{:error, %Selecto.Error{code: :invalid_json}} = Selecto.Domain.load_json("{\"name\": ")
+:ok
+```
+
+## 3) Seed two tenants into temporary tables
+
+Tenant 7 has three orders; tenant 8 has one, with a line whose SKU is
+`SECRET`. A one-connection pool keeps the temporary tables in one session.
+
+```elixir
+connection_config =
+  SelectoLivebooksNotebookBootstrap.repo_config()
+  |> Keyword.put(:pool_size, 1)
+
+{:ok, connection} = Postgrex.start_link(connection_config)
+
+for statement <- [
+      "CREATE TEMP TABLE customers (id integer PRIMARY KEY, tenant_id integer NOT NULL, company_name text NOT NULL)",
+      "CREATE TEMP TABLE orders (id integer PRIMARY KEY, tenant_id integer NOT NULL, customer_id integer REFERENCES customers, total numeric(10,2) NOT NULL, status text NOT NULL)",
+      "CREATE TEMP TABLE order_lines (id integer PRIMARY KEY, tenant_id integer NOT NULL, order_id integer NOT NULL REFERENCES orders, sku text NOT NULL, quantity integer NOT NULL)",
+      "INSERT INTO customers VALUES (1,7,'Acme Freight'),(2,7,'Blue Harbor'),(3,8,'Other Tenant Co')",
+      "INSERT INTO orders VALUES (101,7,1,250.00,'open'),(102,7,2,80.00,'open'),(103,7,2,140.50,'open'),(104,8,3,999.00,'open')",
+      "INSERT INTO order_lines VALUES (1,7,101,'PALLET-48',2),(2,7,101,'STRAP-12',10),(3,7,102,'TAPE-3',4),(4,7,103,'CRATE-L',1),(5,7,103,'FOAM-2',6),(6,8,104,'SECRET',1)"
+    ] do
+  Postgrex.query!(connection, statement, [])
+end
+
+tenant_id = 7
+:ok
+```
+
+## 4) Query with the pipe API and a nested collection
+
+`Selecto.subselect/2` returns each order's lines as one nested collection per
+row instead of joining and multiplying order rows. `with_tenant/2` attaches the
+trusted tenant; the root's declared `tenant_field` is bound on the read.
+
+```elixir
+engine =
+  domain
+  |> Selecto.configure!(connection, adapter: SelectoDBPostgreSQL.Adapter)
+  |> Selecto.with_tenant(tenant_id)
+
+query =
+  engine
+  |> Selecto.select(["id", "customer.company_name", "total"])
+  |> Selecto.subselect(["lines.sku,quantity"])
+  |> Selecto.filter({"total", {:gte, Decimal.new("100.00")}})
+  |> Selecto.order_by(["id"])
+  |> Selecto.limit(50)
+
+{sql, params} = Selecto.to_sql(query)
+assert tenant_id in params
+{:ok, {rows, columns, _aliases}} = Selecto.execute(query)
+
+[
+  [101, "Acme Freight", total_101, lines_101],
+  [103, "Blue Harbor", total_103, lines_103]
+] = rows
+
+assert Decimal.equal?(total_101, "250.00")
+assert Decimal.equal?(total_103, "140.50")
+
+sku_quantities = fn lines -> lines |> Enum.map(&{&1["sku"], &1["quantity"]}) |> Enum.sort() end
+[{"PALLET-48", 2}, {"STRAP-12", 10}] = sku_quantities.(lines_101)
+[{"CRATE-L", 1}, {"FOAM-2", 6}] = sku_quantities.(lines_103)
+
+%{sql: sql, columns: columns}
+```
+
+Order 102 is below the total filter. Order 104 belongs to tenant 8 and never
+appears, so its `SECRET` line cannot reach the nested collection either.
+
+## 5) The tenant scope, both ways
+
+The same query for tenant 8 sees only order 104.
+
+```elixir
+configure = fn domain ->
+  Selecto.configure!(domain, connection, adapter: SelectoDBPostgreSQL.Adapter)
+end
+
+other_tenant =
+  domain
+  |> configure.()
+  |> Selecto.with_tenant(8)
+  |> Selecto.select(["id"])
+  |> Selecto.subselect(["lines.sku"])
+  |> Selecto.order_by(["id"])
+
+# One nested field comes back as a plain list of values.
+{:ok, {[[104, ["SECRET"]]], _, _}} = Selecto.execute(other_tenant)
+```
+
+The shared file declares *where* the tenant lives (`tenant_field`) and that
+writes need one (`writes.scope.tenant.required`), but it does not make reads
+require one. A read with no tenant attached therefore sees every tenant. To
+fail closed, the domain says so with the top-level `tenant_required` key; the
+closed parser accepts it, and the same unscoped read is then refused.
+
+```elixir
+unscoped_ids = fn domain ->
+  domain |> configure.() |> Selecto.select(["id"]) |> Selecto.order_by(["id"])
+end
+
+{:ok, {all_rows, _, _}} = Selecto.execute(unscoped_ids.(domain))
+[101, 102, 103, 104] = List.flatten(all_rows)
+
+{:ok, strict_domain} =
+  orders_json
+  |> Jason.decode!()
+  |> Map.put("tenant_required", true)
+  |> Jason.encode!()
+  |> Selecto.Domain.load_json()
+
+{:error, %Selecto.Error{code: :missing_tenant_scope, details: %{tenant_field: "tenant_id"}}} =
+  Selecto.execute(unscoped_ids.(strict_domain))
+
+{:ok, {[[101], [102], [103]], _, _}} =
+  strict_domain
+  |> configure.()
+  |> Selecto.with_tenant(7)
+  |> Selecto.select(["id"])
+  |> Selecto.order_by(["id"])
+  |> Selecto.execute()
+```
+
+## 6) Clean up
+
+```elixir
+:ok = GenServer.stop(connection)
+```
+
+The same `orders.json`, with the same seed, is queried by the Go, Perl and
+TypeScript libraries with their own idioms; each returns orders 101 and 103
+with their lines and never shows tenant 8. Only the host code differs.

@@ -1,0 +1,219 @@
+# New Query Capabilities: Paging Totals and Query Plans
+
+Business question: a paged order list shows "rows 6-10 of 17" and a grand
+total under the table. Both numbers must come from the same governed query as
+the page, not from a hand-written `SELECT COUNT(*)` that can drift from it.
+And when a page is slow, the developer wants PostgreSQL's plan for exactly
+that query. Selecto 0.6.0 provides:
+
+- `Selecto.execute_count_with_metadata/2`: an exact count of the rows the query
+  produces, computed by the database over the compiled query.
+- `Selecto.execute_projection_sum_with_metadata/3`: a database-side sum of one
+  selected column of the query.
+- `Selecto.explain/2` and `Selecto.explain_analyze/2`: the plan for the
+  compiled query with its bound parameters.
+
+Requires an existing PostgreSQL database via `SELECTO_LIVEBOOKS_DB*`. It uses
+two session-local **temporary tables**.
+
+## Setup
+
+```elixir
+Code.require_file(Path.expand("support/bootstrap.exs", __DIR__))
+SelectoLivebooksNotebookBootstrap.install_core!()
+```
+
+## 1) Twenty-five orders and their lines
+
+Order `n` has total `n * 10.00`. Every third order is in the north, the other
+17 are in the south. Every order has one line; odd-numbered orders have a
+second line.
+
+```elixir
+import ExUnit.Assertions
+
+connection_config =
+  SelectoLivebooksNotebookBootstrap.repo_config()
+  |> Keyword.put(:pool_size, 1)
+
+{:ok, connection} = Postgrex.start_link(connection_config)
+
+for statement <- [
+      "CREATE TEMP TABLE page_orders (id integer PRIMARY KEY, region text NOT NULL, total numeric(10,2) NOT NULL)",
+      "INSERT INTO page_orders SELECT g, CASE WHEN g % 3 = 0 THEN 'north' ELSE 'south' END, g * 10.00 FROM generate_series(1, 25) g",
+      "CREATE TEMP TABLE page_lines (id serial PRIMARY KEY, order_id integer NOT NULL, qty integer NOT NULL)",
+      "INSERT INTO page_lines (order_id, qty) SELECT g, 1 FROM generate_series(1, 25) g UNION ALL SELECT g, 2 FROM generate_series(1, 25, 2) g"
+    ] do
+  Postgrex.query!(connection, statement, [])
+end
+
+domain = %{
+  name: "Paged orders",
+  source: %{
+    source_table: "page_orders",
+    source_schema: "pg_temp",
+    primary_key: :id,
+    fields: [:id, :region, :total],
+    redact_fields: [],
+    columns: %{id: %{type: :integer}, region: %{type: :string}, total: %{type: :decimal}},
+    associations: %{
+      lines: %{
+        queryable: :lines,
+        field: :lines,
+        owner_key: :id,
+        related_key: :order_id,
+        cardinality: :many
+      }
+    }
+  },
+  schemas: %{
+    lines: %{
+      source_table: "page_lines",
+      source_schema: "pg_temp",
+      primary_key: :id,
+      fields: [:id, :order_id, :qty],
+      redact_fields: [],
+      columns: %{id: %{type: :integer}, order_id: %{type: :integer}, qty: %{type: :integer}},
+      associations: %{}
+    }
+  },
+  joins: %{lines: %{type: :left, name: "lines"}}
+}
+
+base = Selecto.configure!(domain, connection, adapter: SelectoDBPostgreSQL.Adapter)
+:ok
+```
+
+## 2) A page, its total row count and its grand total
+
+Build the list once without paging. Count and sum that query; add `limit` and
+`offset` only for the page itself.
+
+```elixir
+south =
+  base
+  |> Selecto.select(["id", "total"])
+  |> Selecto.filter({"region", "south"})
+  |> Selecto.order_by(["id"])
+
+page = south |> Selecto.limit(5) |> Selecto.offset(5)
+
+{:ok, {page_rows, _, _}} = Selecto.execute(page)
+[8, 10, 11, 13, 14] = Enum.map(page_rows, &hd/1)
+
+{:ok, 17, count_meta} = Selecto.execute_count_with_metadata(south)
+{:ok, grand_total, sum_meta} = Selecto.execute_projection_sum_with_metadata(south, "total")
+assert Decimal.equal?(grand_total, "2170.00")
+
+# Both run the compiled query as a derived table, with the same bound filter.
+["south"] = count_meta.params
+assert count_meta.sql =~ "SELECT COUNT(*) AS selecto_total_count FROM ("
+["south"] = sum_meta.params
+assert sum_meta.sql =~ "COALESCE(SUM("
+
+"rows 6-10 of #{17}, grand total #{grand_total}"
+```
+
+## 3) Count and sum respect everything in the query
+
+The count runs over the query you pass, including its paging. Counting the
+page returns the page size, and summing the page returns the page subtotal.
+That is useful for a page footer and wrong for "of N".
+
+```elixir
+{:ok, 5, _} = Selecto.execute_count_with_metadata(page)
+{:ok, page_subtotal, _} = Selecto.execute_projection_sum_with_metadata(page, "total")
+assert Decimal.equal?(page_subtotal, "560.00")
+```
+
+Grouping is preserved too: a grouped query counts groups, not rows.
+
+```elixir
+by_region =
+  base
+  |> Selecto.select(["region", {:count, "id"}])
+  |> Selecto.group_by(["region"])
+
+{:ok, 2, _} = Selecto.execute_count_with_metadata(by_region)
+```
+
+## 4) A has-many join multiplies rows, and the totals with them
+
+Selecting a field of the many-side `lines` association returns one row per
+line. The count and the sum follow those rows faithfully, so nine
+two-line orders are counted twice and their totals added twice. Use
+`Selecto.subselect/2` (one row per order with nested lines) when the page is
+about orders.
+
+```elixir
+with_lines =
+  base
+  |> Selecto.select(["id", "total", "lines.qty"])
+  |> Selecto.filter({"region", "south"})
+
+{:ok, 26, _} = Selecto.execute_count_with_metadata(with_lines)
+{:ok, inflated, _} = Selecto.execute_projection_sum_with_metadata(with_lines, "total")
+assert Decimal.equal?(inflated, "3380.00")
+refute Decimal.equal?(inflated, grand_total)
+
+nested =
+  base
+  |> Selecto.select(["id", "total"])
+  |> Selecto.subselect(["lines.qty"])
+  |> Selecto.filter({"region", "south"})
+
+{:ok, 17, _} = Selecto.execute_count_with_metadata(nested)
+{:ok, nested_total, _} = Selecto.execute_projection_sum_with_metadata(nested, "total")
+assert Decimal.equal?(nested_total, grand_total)
+```
+
+## 5) What the sum refuses
+
+The column must be a plain identifier that the query selects. Anything else
+is refused before SQL is sent.
+
+```elixir
+{:error, %Selecto.Error{type: :query_error, message: "Projection sum column is not selected"}} =
+  Selecto.execute_projection_sum_with_metadata(south, "region_total")
+
+{:error, %Selecto.Error{type: :query_error, message: "Projection sum column is invalid"}} =
+  Selecto.execute_projection_sum_with_metadata(south, "total); DROP TABLE page_orders; --")
+
+{:ok, %Postgrex.Result{rows: [[25]]}} =
+  Postgrex.query(connection, "SELECT count(*) FROM page_orders", [])
+```
+
+## 6) The plan for exactly this query
+
+`explain/2` runs `EXPLAIN` on the compiled SQL with the same bound parameters
+and returns the plan lines with both SQL texts. `explain_analyze/2` executes
+the query to add actual timings and row counts, so use it on reads you are
+willing to run.
+
+```elixir
+{:ok, plan} = Selecto.explain(page)
+%{explain_sql: "EXPLAIN " <> _, params: ["south"], plan_lines: plan_lines} = plan
+{page_sql, ["south"]} = Selecto.to_sql(page)
+assert plan.query_sql == page_sql
+assert Enum.any?(plan_lines, &(&1 =~ "page_orders"))
+assert Enum.any?(plan_lines, &(&1 =~ "Limit"))
+refute Enum.any?(plan_lines, &(&1 =~ "actual time"))
+
+{:ok, analyzed} = Selecto.explain_analyze(page)
+assert analyzed.explain_sql =~ "EXPLAIN (ANALYZE)"
+assert Enum.any?(analyzed.plan_lines, &(&1 =~ "actual time"))
+assert Enum.any?(analyzed.plan_lines, &(&1 =~ "Execution Time"))
+plan_lines
+```
+
+## 7) Clean up
+
+```elixir
+:ok = GenServer.stop(connection)
+```
+
+These helpers wrap the compiled query itself (filters, grouping, joins and
+paging included) rather than a second hand-written query, so a total moves
+with the page definition. This workbook proves that for the cases above; it
+does not benchmark count cost on large tables, where an exact `COUNT(*)` can
+be expensive.

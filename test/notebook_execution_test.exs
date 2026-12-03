@@ -21,7 +21,11 @@ defmodule SelectoLivebooks.NotebookExecutionTest do
     "selecto_updato_feature_tour.livemd",
     "selecto_updato_nested_writes_workbook.livemd",
     "selecto_pagination_workbook.livemd",
-    "selecto_tenant_reads_workbook.livemd"
+    "selecto_tenant_reads_workbook.livemd",
+    "selecto_one_domain_file_workbook.livemd",
+    "selecto_time_aware_queries_workbook.livemd",
+    "selecto_text_search_ranking_workbook.livemd",
+    "selecto_paging_totals_and_plans_workbook.livemd"
   ]
 
   test "updated workbooks execute every Elixir cell" do

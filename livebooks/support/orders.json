@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "name": "Orders",
+  "source": {
+    "source_table": "orders",
+    "primary_key": "id",
+    "tenant_field": "tenant_id",
+    "fields": ["id", "tenant_id", "customer_id", "total", "status"],
+    "columns": {
+      "id": {"type": "integer"},
+      "tenant_id": {"type": "integer"},
+      "customer_id": {"type": "integer"},
+      "total": {"type": "decimal"},
+      "status": {"type": "string"}
+    },
+    "associations": {
+      "customer": {
+        "queryable": "customers",
+        "field": "customer",
+        "owner_key": "customer_id",
+        "related_key": "id"
+      },
+      "lines": {
+        "queryable": "lines",
+        "field": "lines",
+        "owner_key": "id",
+        "related_key": "order_id",
+        "cardinality": "many"
+      }
+    }
+  },
+  "schemas": {
+    "customers": {
+      "source_table": "customers",
+      "primary_key": "id",
+      "tenant_field": "tenant_id",
+      "fields": ["id", "tenant_id", "company_name"],
+      "columns": {
+        "id": {"type": "integer"},
+        "tenant_id": {"type": "integer"},
+        "company_name": {"type": "string"}
+      },
+      "associations": {}
+    },
+    "lines": {
+      "source_table": "order_lines",
+      "primary_key": "id",
+      "tenant_field": "tenant_id",
+      "fields": ["id", "tenant_id", "order_id", "sku", "quantity"],
+      "columns": {
+        "id": {"type": "integer"},
+        "tenant_id": {"type": "integer"},
+        "order_id": {"type": "integer"},
+        "sku": {"type": "string"},
+        "quantity": {"type": "integer"}
+      },
+      "associations": {}
+    }
+  },
+  "joins": {
+    "customer": {"type": "left"},
+    "lines": {"type": "left"}
+  },
+  "writes": {
+    "operations": {
+      "update": {"enabled": true}
+    },
+    "fields": {
+      "status": {"updatable": true}
+    },
+    "scope": {
+      "tenant": {"required": true, "field": "tenant_id"}
+    }
+  }
+}

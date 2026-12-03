@@ -1,0 +1,250 @@
+# New Query Capabilities: Time-Aware Queries
+
+Business question: "show me last week's events" depends on what *today* is and
+on *whose* calendar day it is. A report rerun tomorrow, or by a colleague in
+another timezone, should not silently change. Selecto 0.6.0 adds two query
+settings for relative and calendar reads:
+
+- `Selecto.as_of/2` binds a validated ISO date or timestamp as "now" for every
+  relative read in the query (date shortcuts such as `"today"` or
+  `"last_7_days"`).
+- `Selecto.timezone/2` sets the IANA zone that turns calendar periods into
+  instants (`{:on, "2026-03-08"}`) and decides which local date "today" is.
+
+Neither changes the database snapshot or the clock that writes use; they only
+decide the bounds Selecto computes.
+
+Requires an existing PostgreSQL database via `SELECTO_LIVEBOOKS_DB*`. It uses
+one session-local **temporary table**.
+
+## Setup
+
+```elixir
+Code.require_file(Path.expand("support/bootstrap.exs", __DIR__))
+SelectoLivebooksNotebookBootstrap.install_core!()
+```
+
+## 1) Six events around a daylight-saving change
+
+`happened_on` is a calendar `date`; `happened_at` is an instant
+(`timestamptz`). Events 4 and 5 straddle local midnight in Denver on
+2026-03-08, the day the clocks went forward there.
+
+```elixir
+import ExUnit.Assertions
+
+connection_config =
+  SelectoLivebooksNotebookBootstrap.repo_config()
+  |> Keyword.put(:pool_size, 1)
+
+{:ok, connection} = Postgrex.start_link(connection_config)
+
+Postgrex.query!(connection, """
+CREATE TEMP TABLE clock_events (
+  id integer PRIMARY KEY,
+  label text NOT NULL,
+  happened_on date NOT NULL,
+  happened_at timestamptz NOT NULL
+)
+""", [])
+
+Postgrex.query!(connection, """
+INSERT INTO clock_events VALUES
+  (1, 'Saturday noon',          '2026-03-14', '2026-03-14 12:00:00+00'),
+  (2, 'Sunday noon',            '2026-03-15', '2026-03-15 12:00:00+00'),
+  (3, 'Monday a week earlier',  '2026-03-09', '2026-03-09 12:00:00+00'),
+  (4, 'Late Saturday, Denver',  '2026-03-08', '2026-03-08 06:30:00+00'),
+  (5, 'Early Sunday, Denver',   '2026-03-08', '2026-03-08 07:30:00+00'),
+  (6, 'End of February',        '2026-02-28', '2026-02-28 12:00:00+00')
+""", [])
+
+domain = %{
+  name: "Clock events",
+  source: %{
+    source_table: "clock_events",
+    source_schema: "pg_temp",
+    primary_key: :id,
+    fields: [:id, :label, :happened_on, :happened_at],
+    redact_fields: [],
+    columns: %{
+      id: %{type: :integer},
+      label: %{type: :string},
+      happened_on: %{type: :date},
+      happened_at: %{type: :utc_datetime}
+    },
+    associations: %{}
+  },
+  schemas: %{},
+  joins: %{}
+}
+
+base =
+  domain
+  |> Selecto.configure!(connection, adapter: SelectoDBPostgreSQL.Adapter)
+  |> Selecto.select(["id"])
+  |> Selecto.order_by(["id"])
+
+ids = fn query ->
+  {:ok, {rows, _columns, _aliases}} = Selecto.execute(query)
+  List.flatten(rows)
+end
+
+:ok
+```
+
+## 2) Without a clock, "today" is the database's today
+
+A date shortcut with no bound clock compiles to `CURRENT_DATE`, so the same
+SQL means a different day each time it runs. None of the fixture rows are
+dated today, so it returns nothing.
+
+```elixir
+dynamic_today = Selecto.filter(base, {"happened_on", {:date_shortcut, "today"}})
+{dynamic_sql, []} = Selecto.to_sql(dynamic_today)
+assert dynamic_sql =~ "CURRENT_DATE"
+[] = ids.(dynamic_today)
+dynamic_sql
+```
+
+## 3) `as_of` pins the clock
+
+Binding `as_of("2026-03-15")` turns the same shortcuts into two bound date
+parameters. `as_of` returns a new query; the original is untouched.
+
+```elixir
+pinned = Selecto.as_of(base, "2026-03-15")
+assert pinned.set.as_of == "2026-03-15"
+refute Map.has_key?(base.set, :as_of)
+
+today = Selecto.filter(pinned, {"happened_on", {:date_shortcut, "today"}})
+{today_sql, ["2026-03-15", "2026-03-16"]} = Selecto.to_sql(today)
+refute today_sql =~ "CURRENT_DATE"
+[2] = ids.(today)
+
+# last_7_days includes today: 2026-03-09 up to (not including) 2026-03-16.
+last_week = Selecto.filter(pinned, {"happened_on", {:date_shortcut, "last_7_days"}})
+{_sql, ["2026-03-09", "2026-03-16"]} = Selecto.to_sql(last_week)
+[1, 2, 3] = ids.(last_week)
+
+last_month = Selecto.filter(pinned, {"happened_on", {:date_shortcut, "last_month"}})
+{_sql, ["2026-02-01", "2026-03-01"]} = Selecto.to_sql(last_month)
+[6] = ids.(last_month)
+```
+
+The bounds are half-open (`>=` lower, `<` upper) and compare the stored
+column directly, so an index on `happened_on` stays usable.
+
+## 4) `timezone` decides which instants a calendar day covers
+
+For an instant column, `{:on, "2026-03-08"}` means "that local day". In UTC
+the day is 24 hours and holds events 4 and 5. In Denver the same day starts
+at 07:00 UTC and is only 23 hours long, so event 4 (Saturday evening local
+time) falls outside it.
+
+```elixir
+on_day = fn query -> Selecto.filter(query, {"happened_at", {:on, "2026-03-08"}}) end
+
+utc_day = base |> Selecto.timezone("Etc/UTC") |> on_day.()
+{_sql, ["2026-03-08 00:00:00+00:00", "2026-03-09 00:00:00+00:00"]} = Selecto.to_sql(utc_day)
+[4, 5] = ids.(utc_day)
+
+denver_day = base |> Selecto.timezone("America/Denver") |> on_day.()
+{_sql, ["2026-03-08 07:00:00+00:00", "2026-03-09 06:00:00+00:00"] = denver_bounds} =
+  Selecto.to_sql(denver_day)
+
+[lower, upper] =
+  Enum.map(denver_bounds, fn text ->
+    {:ok, instant, 0} = DateTime.from_iso8601(String.replace(text, " ", "T"))
+    instant
+  end)
+
+23 = div(DateTime.diff(upper, lower), 3600)
+[5] = ids.(denver_day)
+```
+
+A calendar `date` column needs no zone: `{:on, "2026-03"}` is simply the
+month's dates.
+
+```elixir
+march = Selecto.filter(base, {"happened_on", {:on, "2026-03"}})
+{_sql, ["2026-03-01", "2026-04-01"]} = Selecto.to_sql(march)
+[1, 2, 3, 4, 5] = ids.(march)
+```
+
+## 5) Clock and zone together
+
+An `as_of` instant is turned into a local date in the query's zone. At
+03:00 UTC on 15 March it is still the evening of 14 March in Denver, so
+"today" there is the 14th. Set the zone explicitly: when it is omitted,
+Selecto uses the PostgreSQL session's `TimeZone`, which differs between
+servers.
+
+```elixir
+evening_in_denver =
+  base
+  |> Selecto.as_of("2026-03-15T03:00:00Z")
+  |> Selecto.timezone("America/Denver")
+  |> Selecto.filter({"happened_on", {:date_shortcut, "today"}})
+
+{_sql, ["2026-03-14", "2026-03-15"]} = Selecto.to_sql(evening_in_denver)
+[1] = ids.(evening_in_denver)
+
+same_instant_utc =
+  base
+  |> Selecto.as_of("2026-03-15T03:00:00Z")
+  |> Selecto.timezone("Etc/UTC")
+  |> Selecto.filter({"happened_on", {:date_shortcut, "today"}})
+
+[2] = ids.(same_instant_utc)
+```
+
+A zone without a clock keeps the SQL dynamic but local: "today" becomes the
+current date in that zone, computed by the database.
+
+```elixir
+tokyo_today =
+  base
+  |> Selecto.timezone("Asia/Tokyo")
+  |> Selecto.filter({"happened_on", {:date_shortcut, "today"}})
+
+{tokyo_sql, ["Asia/Tokyo", "Asia/Tokyo"]} = Selecto.to_sql(tokyo_today)
+assert tokyo_sql =~ "CURRENT_TIMESTAMP AT TIME ZONE $1"
+tokyo_sql
+```
+
+## 6) Bad clocks, zones and periods are refused
+
+`as_of` accepts only a real ISO date or an ISO timestamp (optionally with an
+offset): no "now", no impossible dates, no space separator, no year zero.
+Unknown zones, sub-day periods on a `date` column and periods on non-temporal
+fields are refused too. Through `execute/1` the refusal is a typed error.
+
+```elixir
+for value <- ["now", "2026-02-29", "2026-03-15 12:00:00", "0000-01-01", "2026-03-15T25:00:00Z"] do
+  assert_raise Selecto.Builder.ScopeRefusal, ~r/as_of must be a valid ISO date or timestamp/, fn ->
+    Selecto.as_of(base, value)
+  end
+end
+
+assert_raise Selecto.Builder.ScopeRefusal, ~r/unknown query or session timezone/, fn ->
+  Selecto.timezone(base, "Mars/Olympus")
+end
+
+assert_raise Selecto.Builder.ScopeRefusal, ~r/date fields refuse subday periods/, fn ->
+  base |> Selecto.filter({"happened_on", {:on, "2026-03-08T10"}}) |> Selecto.to_sql()
+end
+
+{:error, %Selecto.Error{code: :invalid_query, message: "on requires a temporal field"}} =
+  base |> Selecto.filter({"label", {:on, "2026-03"}}) |> Selecto.execute()
+```
+
+## 7) Clean up
+
+```elixir
+:ok = GenServer.stop(connection)
+```
+
+Use `as_of` for reports that must be reproducible (scheduled exports, audit
+views, tests) and `timezone` whenever a calendar period is applied to an
+instant column. Neither one is a point-in-time snapshot of the data: rows
+changed after the bound clock are still read as they are now.

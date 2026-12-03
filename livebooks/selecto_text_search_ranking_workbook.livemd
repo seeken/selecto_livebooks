@@ -1,0 +1,232 @@
+# New Query Capabilities: Ranked Full-Text Search
+
+Business question: a support agent searches the knowledge base for
+"pallets". Which articles match, and which match best? Selecto 0.6.0 adds
+`Selecto.text_search_rank/3`, an adapter-aware relevance score that pairs with
+the `{:text_search, ...}` filter. On PostgreSQL both map onto native full-text
+search (`tsvector`, `ts_rank`, `websearch_to_tsquery` and friends).
+
+Requires an existing PostgreSQL database via `SELECTO_LIVEBOOKS_DB*`. It uses
+one session-local **temporary table** with a generated `tsvector` column.
+
+## Setup
+
+```elixir
+Code.require_file(Path.expand("support/bootstrap.exs", __DIR__))
+SelectoLivebooksNotebookBootstrap.install_core!()
+```
+
+## 1) Three articles and a search document
+
+`search_doc` is a stored `tsvector` built from title and body. The domain
+declares it with type `:tsvector`, which the PostgreSQL adapter treats as a
+search document.
+
+```elixir
+import ExUnit.Assertions
+
+connection_config =
+  SelectoLivebooksNotebookBootstrap.repo_config()
+  |> Keyword.put(:pool_size, 1)
+
+{:ok, connection} = Postgrex.start_link(connection_config)
+
+Postgrex.query!(connection, """
+CREATE TEMP TABLE kb_articles (
+  id integer PRIMARY KEY,
+  title text NOT NULL,
+  body text NOT NULL,
+  items jsonb NOT NULL DEFAULT '[]',
+  search_doc tsvector GENERATED ALWAYS AS
+    (to_tsvector('english', title || ' ' || body)) STORED
+)
+""", [])
+
+Postgrex.query!(connection, """
+INSERT INTO kb_articles (id, title, body, items) VALUES
+  (1, 'Pallet strapping guide',
+      'How to strap pallets securely. Strapping pallets twice prevents shifting.',
+      '[{"sku": "STRAP-12", "qty": 2}]'),
+  (2, 'Shipping crates',
+      'Crates protect fragile goods. Pallets carry crates.',
+      '[{"sku": "CRATE-L", "qty": 1}, {"sku": "FOAM-2", "qty": 6}]'),
+  (3, 'Invoice disputes', 'Contact billing about an invoice.', '[]')
+""", [])
+
+domain = %{
+  name: "Knowledge base",
+  source: %{
+    source_table: "kb_articles",
+    source_schema: "pg_temp",
+    primary_key: :id,
+    fields: [:id, :title, :body, :items, :search_doc],
+    redact_fields: [],
+    columns: %{
+      id: %{type: :integer},
+      title: %{type: :string},
+      body: %{type: :string},
+      items: %{type: :jsonb},
+      search_doc: %{type: :tsvector}
+    },
+    associations: %{}
+  },
+  schemas: %{},
+  joins: %{}
+}
+
+base = Selecto.configure!(domain, connection, adapter: SelectoDBPostgreSQL.Adapter)
+:ok
+```
+
+## 2) Filter, then rank
+
+The filter decides *which* rows match; the rank adds a score column. The
+default mode is web-search syntax, so English stemming makes "pallets" match
+"pallet" and "Pallets". The invoice article does not match.
+
+```elixir
+ranked =
+  base
+  |> Selecto.select(["id", "title"])
+  |> Selecto.text_search_rank("search_doc", query: "pallets", as: "score")
+  |> Selecto.filter({"search_doc", {:text_search, "pallets"}})
+
+{sql, ["pallets"]} = Selecto.to_sql(ranked)
+assert sql =~ "ts_rank(selecto_root.search_doc, websearch_to_tsquery('pallets'))"
+assert sql =~ "selecto_root.search_doc @@ websearch_to_tsquery($1)"
+
+{:ok, {rows, _columns, ["id", "title", "score"]}} = Selecto.execute(ranked)
+
+[[1, "Pallet strapping guide", best], [2, "Shipping crates", second]] =
+  Enum.sort_by(rows, fn [_id, _title, score] -> score end, :desc)
+
+assert best > second and second > 0
+rows
+```
+
+The strapping guide mentions pallets more often, so it scores higher. The
+filter's search text is a bound parameter. In this form the rank's search
+text is rendered as an escaped SQL literal instead; the configuration form in
+section 3 binds it.
+
+The score is returned under the `as:` alias, but at this pin the alias is not
+a field `order_by/2` can name, so this notebook sorts the returned rows. A
+query that orders by the alias is refused while it is built:
+
+```elixir
+assert_raise ArgumentError, ~r/Field 'score' not found/, fn ->
+  Selecto.order_by(ranked, [{"score", :desc}])
+end
+```
+
+## 3) Search ordinary text columns with a configuration
+
+Without a stored `tsvector`, pass the text columns and a text-search
+`configuration`. Selecto builds the document from the listed columns and binds
+both the configuration and the search text. Only PostgreSQL's built-in
+configurations are accepted.
+
+```elixir
+by_columns =
+  base
+  |> Selecto.select(["id"])
+  |> Selecto.text_search_rank(["title", "body"],
+    query: "pallet straps",
+    configuration: "english",
+    as: "score"
+  )
+  |> Selecto.filter({["title", "body"], {:text_search, "pallet straps", configuration: "english"}})
+
+{columns_sql, ["pallet straps", "english", "english", "pallet straps"]} = Selecto.to_sql(by_columns)
+assert columns_sql =~ "to_tsvector('english', concat_ws(' ', selecto_root.title, selecto_root.body))"
+assert columns_sql =~ "websearch_to_tsquery('english', $1)"
+
+{:ok, {[[1, score]], _, _}} = Selecto.execute(by_columns)
+assert score > 0
+```
+
+## 4) Query modes
+
+`mode:` picks the PostgreSQL query parser: `:websearch` (default; quotes and
+`-exclusions`), `:plain`, `:phrase` (words in order) and `:boolean`. The
+phrase "strap pallets" occurs only in article 1; the web-search exclusion
+drops article 2 because it mentions crates.
+
+```elixir
+ids = fn query ->
+  {:ok, {rows, _, _}} = query |> Selecto.select(["id"]) |> Selecto.order_by(["id"]) |> Selecto.execute()
+  List.flatten(rows)
+end
+
+[1] = ids.(Selecto.filter(base, {"search_doc", {:text_search, "strap pallets", mode: :phrase}}))
+[1] = ids.(Selecto.filter(base, {"search_doc", {:text_search, "pallets -crates"}}))
+[1, 2] = ids.(Selecto.filter(base, {"search_doc", {:text_search, "pallets", mode: :plain}}))
+[] = ids.(Selecto.filter(base, {"search_doc", {:text_search, "forklift"}}))
+:ok
+```
+
+## 5) What ranking refuses
+
+Each misuse is refused while the query is built, before any SQL runs.
+
+```elixir
+refusals = [
+  {fn -> Selecto.text_search_rank(base, "search_doc", as: "score") end,
+   ~r/requires a :query option/},
+  {fn -> Selecto.text_search_rank(base, "title", query: "pallets") end,
+   ~r/field is not a search document/},
+  {fn -> Selecto.text_search_rank(base, ["search_doc", "title"], query: "pallets") end,
+   ~r/requires exactly one search-document field/},
+  {fn -> Selecto.text_search_rank(base, ["title"], query: "x", configuration: "klingon") end,
+   ~r/Text search configuration is not available/},
+  {fn -> Selecto.text_search_rank(base, "search_doc", query: "x", weights: [1]) end,
+   ~r/does not support :weights yet/},
+  {fn -> Selecto.text_search_rank(base, "search_doc", query: "x", mode: :fuzzy) end,
+   ~r/does not support :fuzzy for adapter :postgresql/}
+]
+
+for {build, message} <- refusals do
+  assert_raise ArgumentError, message, build
+end
+
+length(refusals)
+```
+
+## 6) JSON rowsets are for MySQL and SQLite
+
+0.6.0 also adds `Selecto.json_table/3` (MySQL `JSON_TABLE`) and
+`Selecto.json_rowset/3` (SQLite `json_each`/`json_tree`) to turn a JSON array
+into joinable rows. The PostgreSQL adapter supports neither, and says so
+instead of producing SQL PostgreSQL cannot run. For `jsonb` on PostgreSQL,
+see the [JSON operations workbook](selecto_json_operations_workbook.livemd)
+and the [UNNEST/LATERAL workbook](selecto_array_unnest_lateral_workbook.livemd).
+
+```elixir
+json_table_query =
+  base
+  |> Selecto.json_table("items", as: "item", columns: [{:sku, "$.sku"}, {:qty, "$.qty", :integer}])
+  |> Selecto.select(["id", "item.sku"])
+
+{:error, %Selecto.Error{message: json_table_message}} = Selecto.execute(json_table_query)
+assert json_table_message =~ "JSON_TABLE"
+
+rowset_query =
+  base
+  |> Selecto.json_rowset("items", as: "item")
+  |> Selecto.select(["id", "item.value"])
+
+{:error, %Selecto.Error{type: :query_enforcement, message: rowset_message}} =
+  Selecto.execute(rowset_query)
+
+assert rowset_message =~ "JSON rowset"
+{json_table_message, rowset_message}
+```
+
+## 7) Clean up
+
+```elixir
+:ok = GenServer.stop(connection)
+```
+
+A rank is a relevance hint, not a probability: compare scores within one
+query, not across queries or configurations.

@@ -1,0 +1,246 @@
+# New Query Capabilities: Domain Synonyms
+
+Business question: a sales manager types "revenue by client", but the columns
+are `total` and `customer`. How does an application (or an agent) turn the
+words people use into fields it may query, without guessing and without
+leaking columns that are not public? Selecto 0.6.0 lets a domain declare
+`synonyms` on the domain, on columns and on root associations, and resolves a
+term to every matching public field or association.
+
+Synonyms are vocabulary, not aliases: the query still names real fields. This
+workbook needs no database; it compiles SQL against an explicit compile-only
+runtime.
+
+## Setup
+
+```elixir
+Code.require_file(Path.expand("support/bootstrap.exs", __DIR__))
+SelectoLivebooksNotebookBootstrap.install_core!()
+```
+
+## 1) Declare the vocabulary
+
+Each declaration is a list of 1 to 20 distinct one-line strings. `cost_code`
+is `internal` and `margin` is `hidden`; both carry synonyms so we can see what
+resolution withholds.
+
+```elixir
+import ExUnit.Assertions
+alias Selecto.Domain
+
+domain = %{
+  name: "Orders",
+  synonyms: ["Sales", "Purchases"],
+  source: %{
+    source_table: "orders",
+    primary_key: :id,
+    fields: [:id, :total, :placed_on, :customer_id, :billing_customer_id, :cost_code, :margin],
+    redact_fields: [],
+    columns: %{
+      id: %{type: :integer},
+      total: %{type: :decimal, synonyms: ["Revenue", "order value"]},
+      placed_on: %{type: :date, synonyms: ["Order date"]},
+      customer_id: %{type: :integer},
+      billing_customer_id: %{type: :integer},
+      cost_code: %{type: :string, internal: true, synonyms: ["Cost centre"]},
+      margin: %{type: :decimal, hidden: true, synonyms: ["Profit"]}
+    },
+    associations: %{
+      customer: %{
+        queryable: :customers,
+        field: :customer,
+        owner_key: :customer_id,
+        related_key: :id,
+        synonyms: ["Client", "Buyer"]
+      },
+      billing_customer: %{
+        queryable: :customers,
+        field: :billing_customer,
+        owner_key: :billing_customer_id,
+        related_key: :id
+      }
+    }
+  },
+  schemas: %{
+    customers: %{
+      source_table: "customers",
+      primary_key: :id,
+      fields: [:id, :name, :region],
+      redact_fields: [],
+      columns: %{
+        id: %{type: :integer},
+        name: %{type: :string, synonyms: ["Trading name"]},
+        region: %{type: :string}
+      },
+      associations: %{}
+    }
+  },
+  joins: %{
+    customer: %{type: :left, name: "customer"},
+    billing_customer: %{type: :left, name: "billing_customer"}
+  }
+}
+
+:ok = Selecto.DomainValidator.validate_domain(domain)
+
+["Sales", "Purchases"] = Domain.synonyms(domain)
+["Revenue", "order value"] = Domain.field_synonyms(domain, "total")
+["Trading name"] = Domain.field_synonyms(domain, "customer.name")
+["Client", "Buyer"] = Domain.association_synonyms(domain, "customer")
+:ok
+```
+
+The readers return what was authored, in authored order, including on
+internal and hidden columns: they describe the domain, they do not decide
+what a user may see.
+
+## 2) Resolve a term
+
+`Domain.resolve_term/2` matches field names, field paths and synonyms. Only
+ASCII A-Z are folded, so "ORDER VALUE" matches "order value"; spacing is
+exact. Results are sorted: associations first, then fields by path.
+
+```elixir
+[%{kind: "field", path: "total"}] = Domain.resolve_term(domain, "revenue")
+[%{kind: "field", path: "total"}] = Domain.resolve_term(domain, "ORDER VALUE")
+[%{kind: "field", path: "total"}] = Domain.resolve_term(domain, "Total")
+[%{kind: "field", path: "placed_on"}] = Domain.resolve_term(domain, "order date")
+[%{kind: "field", path: "customer.name"}] = Domain.resolve_term(domain, "customer.name")
+[%{kind: "association", name: "customer"}] = Domain.resolve_term(domain, "client")
+
+# Exact spacing: a leading space or a doubled space is a different term.
+[] = Domain.resolve_term(domain, " revenue")
+[] = Domain.resolve_term(domain, "order  value")
+[] = Domain.resolve_term(domain, "nothing like this")
+
+# Domain-level synonyms name the domain itself, not a field.
+[] = Domain.resolve_term(domain, "sales")
+:ok
+```
+
+## 3) Ambiguity is reported, not resolved
+
+`customers.name` is reachable through two associations, so "trading name"
+matches both paths. Selecto returns every match; the application must ask or
+choose. It never picks one silently.
+
+```elixir
+[
+  %{kind: "field", path: "billing_customer.name"},
+  %{kind: "field", path: "customer.name"}
+] = Domain.resolve_term(domain, "trading name")
+
+pick = fn term ->
+  case Domain.resolve_term(domain, term) do
+    [%{kind: "field", path: path}] -> {:ok, path}
+    [] -> {:error, :unknown_term}
+    [_, _ | _] = matches -> {:error, {:ambiguous, Enum.map(matches, &(&1[:path] || &1[:name]))}}
+    [%{kind: "association", name: name}] -> {:error, {:association, name}}
+  end
+end
+
+{:ok, "total"} = pick.("Revenue")
+{:error, {:ambiguous, ["billing_customer.name", "customer.name"]}} = pick.("Trading name")
+{:error, :unknown_term} = pick.("Profit")
+{:error, {:association, "customer"}} = pick.("Buyer")
+```
+
+## 4) Hidden, internal and redacted columns are not reachable by term
+
+Resolution withholds `hidden` and `internal` columns by their names and by
+their synonyms. A redacted column is withheld too.
+
+```elixir
+[] = Domain.resolve_term(domain, "Profit")
+[] = Domain.resolve_term(domain, "margin")
+[] = Domain.resolve_term(domain, "Cost centre")
+[] = Domain.resolve_term(domain, "cost_code")
+
+redacted = put_in(domain, [:source, :redact_fields], [:total])
+[] = Domain.resolve_term(redacted, "Revenue")
+[] = Domain.resolve_term(redacted, "total")
+:ok
+```
+
+## 5) Use the resolved paths in select, filter and order
+
+The resolved paths are ordinary field names, so they go straight into the
+pipe API. The synonym itself is not a field name: selecting "Revenue"
+raises.
+
+```elixir
+runtime = Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, :compile_only)
+base = Selecto.configure!(domain, runtime)
+
+{:ok, revenue} = pick.("revenue")
+{:ok, order_date} = pick.("order date")
+# The application chose customer.name from the ambiguous "trading name".
+[%{path: client_name}] =
+  domain
+  |> Domain.resolve_term("trading name")
+  |> Enum.filter(&(&1.path == "customer.name"))
+
+query =
+  base
+  |> Selecto.select(["id", revenue, client_name])
+  |> Selecto.filter({order_date, {:gte, ~D[2026-01-01]}})
+  |> Selecto.order_by([{revenue, :desc}])
+
+{sql, [~D[2026-01-01]]} = Selecto.to_sql(query)
+assert sql =~ "selecto_root.total"
+assert sql =~ "customer.name"
+assert sql =~ "selecto_root.placed_on >= $1"
+assert sql =~ "order by selecto_root.total desc"
+
+assert_raise ArgumentError, ~r/Field 'Revenue' not found/, fn ->
+  base |> Selecto.select(["Revenue"]) |> Selecto.to_sql()
+end
+
+sql
+```
+
+`hidden` is a presentation flag, not access control: resolution skips it,
+but code that names `margin` directly can still select it. Use
+`redact_fields` when a column must not be queryable at all.
+
+```elixir
+{hidden_sql, []} = base |> Selecto.select(["margin"]) |> Selecto.to_sql()
+assert hidden_sql =~ "selecto_root.margin"
+
+redacted_margin = Selecto.configure!(put_in(domain, [:source, :redact_fields], [:margin]), runtime)
+
+assert_raise ArgumentError, ~r/Field 'margin' not found/, fn ->
+  redacted_margin |> Selecto.select(["margin"]) |> Selecto.to_sql()
+end
+```
+
+## 6) Colliding or malformed vocabulary refuses at load
+
+A synonym may not collide (after ASCII folding) with another synonym or with
+a field or association name anywhere in the domain, and a declaration must be
+a non-empty list. `Selecto.configure/3` returns the same refusal as a typed
+error.
+
+```elixir
+duplicate = put_in(domain, [:source, :columns, :placed_on, :synonyms], ["REVENUE"])
+{:error, [%{code: :invalid_domain, reason: :duplicate_match_key}]} =
+  Selecto.DomainValidator.validate_domain(duplicate)
+
+{:error, %Selecto.Error{code: :invalid_domain}} = Selecto.configure(duplicate, runtime)
+
+shadows_a_field = put_in(domain, [:source, :columns, :placed_on, :synonyms], ["total"])
+{:error, [%{reason: :duplicate_match_key, path: [:source, :columns, :placed_on, :synonyms]}]} =
+  Selecto.DomainValidator.validate_domain(shadows_a_field)
+
+related_clash = put_in(domain, [:schemas, :customers, :columns, :region, :synonyms], ["Trading name"])
+{:error, [%{reason: :duplicate_match_key, path: [:schemas, :customers, :columns, :region, :synonyms]}]} =
+  Selecto.DomainValidator.validate_domain(related_clash)
+
+{:error, [%{reason: :invalid_list, path: [:synonyms]}]} =
+  Selecto.DomainValidator.validate_domain(%{domain | synonyms: []})
+:ok
+```
+
+Synonyms travel with the domain: `Selecto.Domain.load_json/1` reads the same
+`synonyms` keys from a JSON domain file, and the other Selecto runtimes
+resolve the same terms to the same paths.
