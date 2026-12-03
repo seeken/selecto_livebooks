@@ -145,36 +145,23 @@ other_tenant =
 {:ok, {[[104, ["SECRET"]]], _, _}} = Selecto.execute(other_tenant)
 ```
 
-The shared file declares *where* the tenant lives (`tenant_field`) and that
-writes need one (`writes.scope.tenant.required`), but it does not make reads
-require one. A read with no tenant attached therefore sees every tenant. To
-fail closed, the domain says so with the top-level `tenant_required` key; the
-closed parser accepts it, and the same unscoped read is then refused.
+The shared file declares where the tenant lives (`tenant_field`), that writes
+need one (`writes.scope.tenant.required`), and, with the top-level
+`tenant_required` key, that reads need one too. A read with no tenant attached
+is refused rather than widened to every tenant.
 
 ```elixir
-unscoped_ids = fn domain ->
+unscoped_ids =
   domain |> configure.() |> Selecto.select(["id"]) |> Selecto.order_by(["id"])
-end
 
-{:ok, {all_rows, _, _}} = Selecto.execute(unscoped_ids.(domain))
-[101, 102, 103, 104] = List.flatten(all_rows)
-
-{:ok, strict_domain} =
-  orders_json
-  |> Jason.decode!()
-  |> Map.put("tenant_required", true)
-  |> Jason.encode!()
-  |> Selecto.Domain.load_json()
+true = Selecto.tenant_required?(unscoped_ids)
 
 {:error, %Selecto.Error{code: :missing_tenant_scope, details: %{tenant_field: "tenant_id"}}} =
-  Selecto.execute(unscoped_ids.(strict_domain))
+  Selecto.execute(unscoped_ids)
 
 {:ok, {[[101], [102], [103]], _, _}} =
-  strict_domain
-  |> configure.()
+  unscoped_ids
   |> Selecto.with_tenant(7)
-  |> Selecto.select(["id"])
-  |> Selecto.order_by(["id"])
   |> Selecto.execute()
 ```
 

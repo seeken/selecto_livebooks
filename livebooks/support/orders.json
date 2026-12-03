@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "name": "Orders",
+  "tenant_required": true,
   "source": {
     "source_table": "orders",
     "primary_key": "id",
