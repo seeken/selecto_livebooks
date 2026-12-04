@@ -90,32 +90,34 @@ ranked =
   |> Selecto.select(["id", "title"])
   |> Selecto.text_search_rank("search_doc", query: "pallets", as: "score")
   |> Selecto.filter({"search_doc", {:text_search, "pallets"}})
+  |> Selecto.order_by([{"score", :desc}])
 
-{sql, ["pallets"]} = Selecto.to_sql(ranked)
-assert sql =~ "ts_rank(selecto_root.search_doc, websearch_to_tsquery('pallets'))"
-assert sql =~ "selecto_root.search_doc @@ websearch_to_tsquery($1)"
+{sql, ["pallets", "pallets"]} = Selecto.to_sql(ranked)
+assert sql =~ "ts_rank(selecto_root.search_doc, websearch_to_tsquery($1))"
+assert sql =~ "selecto_root.search_doc @@ websearch_to_tsquery($2)"
+assert sql =~ ~r/order by 3 desc/i
+refute sql =~ "'pallets'"
 
-{:ok, {rows, _columns, ["id", "title", "score"]}} = Selecto.execute(ranked)
-
-[[1, "Pallet strapping guide", best], [2, "Shipping crates", second]] =
-  Enum.sort_by(rows, fn [_id, _title, score] -> score end, :desc)
+{:ok, {[[1, "Pallet strapping guide", best], [2, "Shipping crates", second]] = rows, _columns,
+  ["id", "title", "score"]}} = Selecto.execute(ranked)
 
 assert best > second and second > 0
 rows
 ```
 
 The strapping guide mentions pallets more often, so it scores higher. The
-filter's search text is a bound parameter. In this form the rank's search
-text is rendered as an escaped SQL literal instead; the configuration form in
-section 3 binds it.
+rank and the filter each bind the search text as a parameter; neither is
+pasted into the SQL.
 
-The score is returned under the `as:` alias, but at this pin the alias is not
-a field `order_by/2` can name, so this notebook sorts the returned rows. A
-query that orders by the alias is refused while it is built:
+`order_by/2` can name the rank by its `as:` alias. Selecto orders by the
+selected rank itself (here its select-list position, `ORDER BY 3`), never by
+the alias text, so the alias cannot be confused with a table column. A field
+of the same name would win, and a name that is neither a field nor a selected
+alias is still refused:
 
 ```elixir
-assert_raise ArgumentError, ~r/Field 'score' not found/, fn ->
-  Selecto.order_by(ranked, [{"score", :desc}])
+assert_raise ArgumentError, ~r/Field 'relevance' not found/, fn ->
+  Selecto.order_by(ranked, [{"relevance", :desc}])
 end
 ```
 

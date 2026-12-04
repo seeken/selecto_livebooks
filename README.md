@@ -105,7 +105,7 @@ Synonyms need no database; the other four use temporary PostgreSQL tables.
 | [Common native API](livebooks/selecto_common_native_api_workbook.livemd) | Engine-bound tenant on writes, actions, transactions and independent scopes |
 | [One domain file](livebooks/selecto_one_domain_file_workbook.livemd) | Shared JSON domain, nested subselect, optional versus required tenant scope |
 | [Time-aware queries](livebooks/selecto_time_aware_queries_workbook.livemd) | `as_of` clocks, timezones, DST-length days and refused clocks |
-| [Ranked full-text search](livebooks/selecto_text_search_ranking_workbook.livemd) | Rank plus filter, configurations, query modes and refusals |
+| [Ranked full-text search](livebooks/selecto_text_search_ranking_workbook.livemd) | Rank plus filter, ordering by the rank alias, configurations, query modes and refusals |
 | [Paging totals and plans](livebooks/selecto_paging_totals_and_plans_workbook.livemd) | Counts and sums over the page query, join multiplication, EXPLAIN |
 
 **Seeded PostgreSQL reference track** — run `mix setup` in a disposable database:
