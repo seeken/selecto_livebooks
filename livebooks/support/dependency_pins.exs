@@ -10,7 +10,7 @@
   ],
   selecto_templates: [
     git: "git@github.com:seeken/selecto_templates.git",
-    ref: "f2c3a88ae75125673c175e29dc48dc9c6efbbb8a"
+    ref: "12c526ad8be917d372d5c30843a4020e6d621630"
   ],
   selecto_components: [
     git: "git@github.com:seeken/selecto_components.git",
