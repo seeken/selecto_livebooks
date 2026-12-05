@@ -199,7 +199,9 @@ same_instant_utc =
 ```
 
 A zone without a clock keeps the SQL dynamic but local: "today" becomes the
-current date in that zone, computed by the database.
+current date in that zone, computed by the database. The zone is checked
+against the time-zone database and written into the SQL as a quoted literal,
+so repeated expressions (GROUP BY, ORDER BY) stay identical.
 
 ```elixir
 tokyo_today =
@@ -207,21 +209,22 @@ tokyo_today =
   |> Selecto.timezone("Asia/Tokyo")
   |> Selecto.filter({"happened_on", {:date_shortcut, "today"}})
 
-{tokyo_sql, ["Asia/Tokyo", "Asia/Tokyo"]} = Selecto.to_sql(tokyo_today)
-assert tokyo_sql =~ "CURRENT_TIMESTAMP AT TIME ZONE $1"
+{tokyo_sql, []} = Selecto.to_sql(tokyo_today)
+assert tokyo_sql =~ "CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Tokyo'"
 tokyo_sql
 ```
 
 ## 6) Bad clocks, zones and periods are refused
 
-`as_of` accepts only a real ISO date or an ISO timestamp (optionally with an
-offset): no "now", no impossible dates, no space separator, no year zero.
+`as_of` accepts only a real ISO date, an ISO timestamp (optionally with an
+offset) or a supported token such as `"yesterday"` or `"end_of_last_month"`:
+no "now", no impossible dates, no space separator, no year zero.
 Unknown zones, sub-day periods on a `date` column and periods on non-temporal
 fields are refused too. Through `execute/1` the refusal is a typed error.
 
 ```elixir
 for value <- ["now", "2026-02-29", "2026-03-15 12:00:00", "0000-01-01", "2026-03-15T25:00:00Z"] do
-  assert_raise Selecto.Builder.ScopeRefusal, ~r/as_of must be a valid ISO date or timestamp/, fn ->
+  assert_raise Selecto.Builder.ScopeRefusal, ~r/as_of must be a valid ISO date, timestamp or supported token/, fn ->
     Selecto.as_of(base, value)
   end
 end

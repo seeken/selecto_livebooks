@@ -3226,7 +3226,7 @@ Expected output checks (Hierarchical Join Types + Runtime):
 
 ## Section 41: Tenant Scope Helpers on Read Queries
 
-This section focuses on Selecto's read-side tenant helpers. It declares the existing `customer_id` column as the domain's tenant field (`source.tenant_field`) so the generated query remains runnable against the sample dataset. Selecto binds a trusted tenant only to the root's declared tenant field and refuses an undeclared one with `missing_tenant_scope`.
+This section focuses on Selecto's read-side tenant helpers. It declares the existing `customer_id` column as the domain's tenant field (`source.tenant_field`) so the generated query remains runnable against the sample dataset. The tenant `prefix` qualifies every table with that schema; the sample data lives in `public`, so that is the prefix used here. Selecto binds a trusted tenant only to the root's declared tenant field and refuses an undeclared one with `missing_tenant_scope`.
 
 ### Attach Tenant Context, Apply Required Filters, and Validate Scope
 
@@ -3244,7 +3244,7 @@ tenant_query =
     tenant_id: 1,
     tenant_field: "customer_id",
     required: true,
-    prefix: "tenant_customer_1"
+    prefix: "public"
   })
   |> Selecto.apply_tenant_scope()
   |> Selecto.select(["order_number", "customer.name", "total"])
