@@ -188,7 +188,8 @@ query =
 
 {sql, [~D[2026-01-01]]} = Selecto.to_sql(query)
 assert sql =~ "selecto_root.total"
-assert sql =~ "customer.name"
+# `name` is an SQL keyword, so the generated SQL quotes it.
+assert sql =~ ~s(customer."name")
 assert sql =~ "selecto_root.placed_on >= $1"
 assert sql =~ "order by selecto_root.total desc"
 

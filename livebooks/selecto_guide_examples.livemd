@@ -3385,7 +3385,7 @@ end
 
 Expected output checks (UDF Examples):
 
-* Scalar UDF calls compile to `lower(selecto_root.name)` while preserving Selecto-managed selectors and aliases
+* Scalar UDF calls compile to `lower(selecto_root."name")` (`name` is an SQL keyword, so it is quoted) while preserving Selecto-managed selectors and aliases
 * Table UDF calls compile to `JOIN LATERAL jsonb_each_text(selecto_root.metadata)` and expose the database function's `key` and `value` columns
 * The function input is a domain-owned selector; the outer `active` filter remains a bound value
 

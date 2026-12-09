@@ -90,8 +90,8 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
     assert {:ok, %{statements: [%{text: insert_sql}]}} =
              SelectoUpdato.preview(insert, selecto, context: context)
 
-    assert insert_sql =~ ~s/INSERT INTO "updato_feature_tour_items"/
-    assert insert_sql =~ ~s/EXISTS (SELECT 1 FROM "updato_feature_tour_accounts"/
+    assert insert_sql =~ ~s/INSERT INTO updato_feature_tour_items (/
+    assert insert_sql =~ ~s/EXISTS (SELECT 1 FROM updato_feature_tour_accounts WHERE/
 
     update =
       domain
@@ -102,7 +102,7 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
     assert {:ok, %{statements: [%{text: update_sql}]}} =
              SelectoUpdato.preview(update, selecto, context: context)
 
-    assert update_sql =~ ~s/"tenant_id" = $3/
+    assert update_sql =~ ~s/ tenant_id = $3/
 
     upsert =
       domain
@@ -116,12 +116,12 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
     assert {:ok, %{statements: [%{text: upsert_sql}]}} =
              SelectoUpdato.preview(upsert, selecto, context: context)
 
-    assert upsert_sql =~ ~s/ON CONFLICT ("tenant_id", "external_id")/
-    assert upsert_sql =~ ~s/DO UPDATE SET "name" = EXCLUDED."name", "state" = EXCLUDED."state"/
-    refute upsert_sql =~ ~s/SET "tenant_id"/
-    refute upsert_sql =~ ~s/, "tenant_id" = EXCLUDED/
-    refute upsert_sql =~ ~s/, "account_id" = EXCLUDED/
-    refute upsert_sql =~ ~s/, "external_id" = EXCLUDED/
+    assert upsert_sql =~ ~s/ON CONFLICT (tenant_id, external_id)/
+    assert upsert_sql =~ ~s/DO UPDATE SET "name" = EXCLUDED."name", state = EXCLUDED.state/
+    refute upsert_sql =~ ~s/SET tenant_id/
+    refute upsert_sql =~ ~s/, tenant_id = EXCLUDED/
+    refute upsert_sql =~ ~s/, account_id = EXCLUDED/
+    refute upsert_sql =~ ~s/, external_id = EXCLUDED/
 
     forged =
       domain
@@ -369,10 +369,10 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
 
     {sql, params} = Selecto.to_sql(query)
 
-    assert sql =~ ~r/lower\s*\(selecto_root\.name\)/i
+    assert sql =~ ~r/lower\s*\(selecto_root\."name"\)/i
     assert sql =~ ~r/generate_series\s*\(/i
     assert sql =~ ~r/join\s+lateral/i
-    assert sql =~ ~r/stock_bucket\.value/i
+    assert sql =~ ~r/stock_bucket\."value"/i
     assert params == [1, 3]
   end
 
@@ -440,8 +440,8 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
     assert sql =~ ~r/json_agg\(json_build_object/i
     assert sql =~ "'product'"
     assert sql =~ ~r/from\s+products\s+sub_order_items_product/i
-    assert sql =~ ~r/sub_order_items_product\."id"\s*=\s*sub_order_items\."product_id"/i
-    assert sql =~ ~r/as\s+"line_items"/i
+    assert sql =~ ~r/sub_order_items_product\.id\s*=\s*sub_order_items\.product_id/i
+    assert sql =~ ~r/as\s+line_items\b/i
     assert params == []
   end
 
