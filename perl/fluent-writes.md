@@ -24,6 +24,8 @@ it is not restated, and the domain's identity is the fingerprint computed from
 the document (RFC 8785 + SHA-256), not a declared label. The domain nested in
 the `notes` write relationship is a schema 2 document too: its own `tenant` is
 the child's write authority. A schema 1 domain still parses, deprecated.
+`tenant_id` is insertable and immutable but not updatable: a field that claims
+both `updatable` and `immutable` is refused when the domain is parsed.
 
 `contract_json` exports the parsed domain as a canonical contract with JSON
 booleans at every flag position. It carries no request scope or tenant value, so
@@ -79,8 +81,9 @@ sub relation_contract {
         schemas => {}, joins => {},
         writes => {
             operations => {map { $_ => {enabled => JSON::PP::true, returning => 'all'} } qw(insert update delete)},
-            fields => {map { $_ => {insertable => JSON::PP::true, updatable => JSON::PP::true,
-                ($_ eq 'tenant_id' ? (immutable => JSON::PP::true, required_on => ['insert']) : ())} }
+            fields => {map { $_ => {insertable => JSON::PP::true,
+                ($_ eq 'tenant_id' ? (immutable => JSON::PP::true, required_on => ['insert'])
+                    : (updatable => JSON::PP::true))} }
                 grep { $_ ne 'id' } @fields},
         },
     };
@@ -267,7 +270,7 @@ print JSON::PP->new->canonical()->utf8()->encode({backend => $backend, observati
 These observed results do not grant execution permission. Preview and execute
 authorize independently. Compound root handles require every key field in the
 projection and each exact read-key predicate; see the native
-[usage guide](https://github.com/seeken/selecto-perl/blob/450b0a7c6050016250b2522582b3dd579f33446b/docs/fluent-writes.md).
+[usage guide](https://github.com/seeken/selecto-perl/blob/bd807c9f85cf0bc4792bce17194ad2d3116cfec1/docs/fluent-writes.md).
 Action-produced handles, row-bound action convenience, shared relationships,
 synchronization, compound bulk-action targets, multi-column relationship bindings,
 and editable adapters beyond PostgreSQL remain unsupported.
