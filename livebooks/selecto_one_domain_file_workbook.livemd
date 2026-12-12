@@ -1,6 +1,6 @@
 # New Query Capabilities: One Domain File for Every Runtime
 
-Business question: can the team describe orders once, in a plain JSON file,
+Business question: can the team keep its orders domain in a plain JSON file
 and query it from Elixir without writing a parallel Elixir domain map? Selecto
 0.6.0 adds `Selecto.Domain.load_json/1`, which reads the canonical JSON domain
 document through a closed parser and returns a domain `Selecto.configure!/3`

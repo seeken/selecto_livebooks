@@ -5,9 +5,10 @@ on *whose* calendar day it is. A report rerun tomorrow, or by a colleague in
 another timezone, should not silently change. Selecto 0.6.0 adds two query
 settings for relative and calendar reads:
 
-- `Selecto.as_of/2` binds a validated ISO date or timestamp as "now" for every
-  relative read in the query (date shortcuts such as `"today"` or
-  `"last_7_days"`).
+- `Selecto.as_of/2` binds a validated ISO date or timestamp, or one of the
+  symbolic dates `yesterday`, `end_of_last_week`, `end_of_last_month`,
+  `end_of_last_quarter` and `end_of_last_year`, as "now" for every relative
+  read in the query (date shortcuts such as `"today"` or `"last_7_days"`).
 - `Selecto.timezone/2` sets the IANA zone that turns calendar periods into
   instants (`{:on, "2026-03-08"}`) and decides which local date "today" is.
 
@@ -176,8 +177,8 @@ march = Selecto.filter(base, {"happened_on", {:on, "2026-03"}})
 An `as_of` instant is turned into a local date in the query's zone. At
 03:00 UTC on 15 March it is still the evening of 14 March in Denver, so
 "today" there is the 14th. Set the zone explicitly: when it is omitted,
-Selecto uses the PostgreSQL session's `TimeZone`, which differs between
-servers.
+Selecto uses the host's trusted `default_timezone:` execution option, then
+the PostgreSQL session's `TimeZone`, which differs between servers.
 
 ```elixir
 evening_in_denver =
@@ -196,6 +197,23 @@ same_instant_utc =
   |> Selecto.filter({"happened_on", {:date_shortcut, "today"}})
 
 [2] = ids.(same_instant_utc)
+```
+
+A symbolic date resolves once, against the trusted clock's local date in the
+query's zone. A library host can freeze it with `Selecto.ReadClock.resolve/2`
+before compiling; execution does the same with its own clock. Here the clock
+is again 03:00 UTC on 15 March, the 14th in Denver, so `end_of_last_month` is
+28 February and "today" covers that day.
+
+```elixir
+month_end_report =
+  base
+  |> Selecto.as_of("end_of_last_month")
+  |> Selecto.timezone("America/Denver")
+  |> Selecto.ReadClock.resolve(~U[2026-03-15 03:00:00Z])
+  |> Selecto.filter({"happened_on", {:date_shortcut, "today"}})
+
+{_sql, ["2026-02-28", "2026-03-01"]} = Selecto.to_sql(month_end_report)
 ```
 
 A zone without a clock keeps the SQL dynamic but local: "today" becomes the

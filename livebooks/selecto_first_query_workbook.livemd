@@ -12,9 +12,12 @@ Code.require_file(Path.expand("support/bootstrap.exs", __DIR__))
 SelectoLivebooksNotebookBootstrap.install_core!()
 ```
 
-## 1) Describe the data once
+## 1) Declare one window onto the tables
 
-The application owns the tables, keys, and allowed relationship paths. An
+A domain is one window onto the database: a root table, the relationship
+paths that may be followed from it, and the fields it publishes. An application
+usually has several over the same tables. The application owns the tables, keys,
+and allowed relationship paths. An
 association describes how to reach a table; declaring it does **not** mean
 every query joins that table. This small domain deliberately has two joins.
 

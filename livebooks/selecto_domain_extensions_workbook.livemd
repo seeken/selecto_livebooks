@@ -17,7 +17,7 @@ Code.require_file(Path.expand("../lib/selecto_livebooks/domains/order_domain.ex"
 This workbook focuses on domain-level extension surfaces that sit just above
 ordinary query composition:
 
-1. View-backed domain metadata with `source_kind` and `readonly`
+1. View-backed domain metadata with `source_kind` and an enforced `readonly`
 2. Published view specs with `Selecto.ViewPublisher.build_sql/2`
 3. Overlay-based domain extension with `Selecto.Config.OverlayDSL`
 
@@ -114,6 +114,31 @@ view_query =
 
 IO.inspect(Map.take(active_customer_view_domain.source, [:source_kind, :readonly]), label: "View metadata")
 DomainExtensionsLab.Helpers.explain("View-backed domain query", view_query)
+```
+
+`readonly: true` is enforced, not descriptive. Even a domain whose `writes`
+contract enables inserts takes no write through a read-only source: every
+insert, update, delete, upsert, preview and named action is refused before
+any SQL, with `:write_operation_not_enabled`. Reads are unchanged.
+
+```elixir
+writable_looking_view =
+  active_customer_view_domain
+  |> put_in([:source, :columns, :name, :write], %{insertable: true})
+  |> Map.put(:writes, %{operations: %{insert: %{enabled: true}}})
+
+insert =
+  writable_looking_view
+  |> SelectoUpdato.new()
+  |> SelectoUpdato.insert(%{name: "Ada"})
+
+view_engine =
+  Selecto.configure!(writable_looking_view, Selecto.Runtime.Context.new(SelectoDBPostgreSQL.Adapter, :compile_only), validate: false)
+
+for result <- [SelectoUpdato.preview(insert, view_engine), SelectoUpdato.execute(insert, view_engine)] do
+  {:error, %Selecto.Error{code: :write_operation_not_enabled, message: message, details: %{readonly: true}}} = result
+  IO.puts("Refused: #{message}")
+end
 ```
 
 ## 2) Published Views and Materialized Views
