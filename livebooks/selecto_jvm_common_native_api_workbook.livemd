@@ -7,10 +7,10 @@ tenant assignment, while reads, actions and transaction callbacks inherit it.
 Native Java, Kotlin and Scala facades share the same JVM engine lineage.
 
 This notebook inspects and executes the committed Java sample on in-memory
-SQLite. It requires the Java 21 toolchain selected by `selecto-jvm/mise.toml`,
+SQLite. It requires the Java 25 toolchain selected by `selecto-jvm/mise.toml`,
 `mise`, and the Gradle wrapper's dependencies. Set `SELECTO_JVM_PATH` if the
 native checkout is not a sibling of `selecto_livebooks`. Verified native source:
-`42e335c4faa76745dd585bd32da466dc5d182277`.
+`2b3f9e43e191697f803240ed499553d8c65c3d10`.
 
 Java, Kotlin and Scala `where` calls combine successive filters with AND; `select` appends in order, including duplicates. Use `replaceWhere`/`clearWhere` and `replaceSelections`/`clearSelections` for explicit resets. Clearing selections restores the unselected state; select fields again before executing.
 

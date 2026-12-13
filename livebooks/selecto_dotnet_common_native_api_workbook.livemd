@@ -6,10 +6,10 @@ The host binds a tenant once with
 reads, actions and transaction callbacks retain it.
 
 This notebook runs the committed C# sample against an in-memory SQLite database.
-It requires the .NET SDK selected by `selecto-dotnet/global.json` and `mise` on
-PATH. It creates no persistent database. Set `SELECTO_DOTNET_PATH` when the native
+It requires the .NET 10 SDK selected by `selecto-dotnet/global.json` and `mise`
+on PATH. It creates no persistent database. Set `SELECTO_DOTNET_PATH` when the native
 checkout is not a sibling of `selecto_livebooks`. The verified native revision is
-`c804fc8fb4265434454d9e0edb66e4a6c727b9b5`.
+`b3b6f2bc87ea253e09060d793aace56a82494025`.
 
 `Where` combines successive filters with AND. `Select` appends in order, including duplicates. Use `ReplaceWhere`/`ClearWhere` and `ReplaceSelections`/`ClearSelections` for explicit resets. Clearing selections restores the unselected state; select fields again before executing.
 

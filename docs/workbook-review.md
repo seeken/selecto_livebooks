@@ -346,3 +346,21 @@ match a same-day rerun at `bf054bd`. The newer commits (Explorer over MCP,
 legacy-client lanes, telemetry records) do not change this workbook's SQL,
 parameters or stored results. Its runner pin and source link now name that
 executed head.
+
+## December 12, 2026 evening refresh
+
+The dependency pins are `selecto` `da9aa9b` and `selecto_db_postgresql`
+`d72e516`. All three gates pass at those pins on a RAM-backed PostgreSQL 18.6.
+The commits since `d58e218` speed up reads, writes and analytics and move
+README sections to `docs/`. No workbook cell needed a change.
+
+The five native common API workbooks were run again at .NET `b3b6f2b`, JVM
+`2b3f9e4`, Python `227725c`, Ruby `d67d245` and TypeScript `9465025`. Their
+programs, parameters and stored rows are unchanged. TypeScript's SQL now leaves
+plain lower-case names unquoted. The JVM workbook needs Java 25 and the .NET
+workbook needs the .NET 10 SDK. On Java 25 the SQLite driver prints a warning
+about native access; it does not affect the result.
+
+The Perl workbook was rerun at `selecto-perl` `dadfe3c` on in-memory SQLite and
+PostgreSQL temporary tables. Its seven and ten observations match a run at
+`bd807c9`. Its runner pin and source link name the new head.

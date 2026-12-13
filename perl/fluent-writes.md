@@ -270,7 +270,7 @@ print JSON::PP->new->canonical()->utf8()->encode({backend => $backend, observati
 These observed results do not grant execution permission. Preview and execute
 authorize independently. Compound root handles require every key field in the
 projection and each exact read-key predicate; see the native
-[usage guide](https://github.com/seeken/selecto-perl/blob/bd807c9f85cf0bc4792bce17194ad2d3116cfec1/docs/fluent-writes.md).
+[usage guide](https://github.com/seeken/selecto-perl/blob/dadfe3cc469ab4d0e281721fed8a115aa9f31802/docs/fluent-writes.md).
 Action-produced handles, row-bound action convenience, shared relationships,
 synchronization, compound bulk-action targets, multi-column relationship bindings,
 and editable adapters beyond PostgreSQL remain unsupported.
