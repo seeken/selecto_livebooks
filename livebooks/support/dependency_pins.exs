@@ -2,11 +2,11 @@
 %{
   selecto: [
     git: "git@github.com:seeken/selecto.git",
-    ref: "d58e218f4ff6a38ec003076775797ca75cc72fd2"
+    ref: "da9aa9b6aa5fbefc666a209e819a13e6f47e00d9"
   ],
   selecto_db_postgresql: [
     git: "git@github.com:seeken/selecto_db_postgresql.git",
-    ref: "d85cde8b2dc749b3f76ad0fda275db54d5041474"
+    ref: "d72e516441cfa03054e064f6d761bcbf5cd1a50c"
   ],
   selecto_templates: [
     git: "git@github.com:seeken/selecto_templates.git",
