@@ -1,0 +1,15 @@
+#!/bin/sh
+# Run mix test against the pinned dependency snapshot
+# (livebooks/support/dependency_pins.exs) instead of sibling checkouts, in a
+# separate deps/_build under the git-ignored tmp/ so local-mode builds are
+# untouched. Arguments are passed to mix test.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+export SELECTO_ECOSYSTEM_USE_LOCAL=0
+export MIX_DEPS_PATH="$ROOT/tmp/pinned/deps"
+export MIX_BUILD_PATH="$ROOT/tmp/pinned/_build"
+
+cd "$ROOT"
+mix deps.get >/dev/null
+mix test "$@"

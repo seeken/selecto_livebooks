@@ -1,0 +1,745 @@
+# Scientific Workbooks: Time-Series Quality Control
+
+Business question: a field station logs air temperature every hour, and a lab
+logs a 1 GHz reference oscillator every minute. Before anyone plots or models
+these series, quality control has to answer five questions:
+
+- Which hours are **missing** entirely, and which arrived as `NULL`, `NaN`
+  or `±Infinity`? These are four different failures; none of them may be
+  silently turned into another.
+- Which local calendar day does each reading belong to when the station's
+  clock springs forward?
+- Which readings are anomalous against their own recent history (rolling
+  z-scores), computed so that one bad value does not poison the baseline?
+- Is the variance arithmetic stable on a signal that sits on a huge offset
+  (Welford versus the naive sum-of-squares formula)?
+- Can the cleaned series be exported as Parquet without holding it all in
+  memory, keeping time zones and exact decimals?
+
+Requires an existing PostgreSQL database via `SELECTO_LIVEBOOKS_DB*`. It uses
+three session-local **temporary tables**. Streaming exports go to a fresh
+directory under `System.tmp_dir!/0`, which the last cell removes.
+
+## Setup
+
+```elixir
+Code.require_file(Path.expand("support/bootstrap.exs", __DIR__))
+SelectoLivebooksNotebookBootstrap.install_explorer!()
+```
+## 1) A station, its expected hours, and an oscillator
+
+`qc_hours` is the expected sampling grid: 71 hourly slots from local midnight
+on 7 March 2026 in Denver (`07:00Z`) to 23:00 local on 9 March. The station
+skips slot 10 entirely and reports slot 20 as `NULL`, slot 30 as `NaN`,
+slot 40 as `+Infinity` and slot 45 as `-Infinity`. Slot 55 is a real spike.
+Everything else follows a daily cycle with small deterministic noise.
+
+The oscillator reads `1_000_000_000 Hz` plus a deviation of at most
+`±0.0005 Hz`. It is stored twice: exactly as `numeric` and as the instrument
+driver's `float8`.
+
+```elixir
+import ExUnit.Assertions
+alias Explorer.{DataFrame, Series}
+require Explorer.DataFrame
+
+connection_config =
+  SelectoLivebooksNotebookBootstrap.repo_config()
+  |> Keyword.put(:pool_size, 1)
+
+{:ok, connection} = Postgrex.start_link(connection_config)
+
+for statement <- [
+      "CREATE TEMP TABLE qc_hours (hour timestamptz PRIMARY KEY)",
+      """
+      INSERT INTO qc_hours
+      SELECT timestamptz '2026-03-07 07:00:00+00' + h * interval '1 hour'
+      FROM generate_series(0, 70) AS h
+      """,
+      """
+      CREATE TEMP TABLE station_readings (
+        id integer PRIMARY KEY,
+        observed_at timestamptz NOT NULL UNIQUE,
+        celsius float8
+      )
+      """,
+      """
+      INSERT INTO station_readings
+      SELECT h + 1,
+             timestamptz '2026-03-07 07:00:00+00' + h * interval '1 hour',
+             CASE h
+               WHEN 20 THEN NULL
+               WHEN 30 THEN 'NaN'::float8
+               WHEN 40 THEN 'Infinity'::float8
+               WHEN 45 THEN '-Infinity'::float8
+               WHEN 55 THEN 31.5
+               ELSE round((12 + 1.5 * sin(2 * pi() * (h - 9) / 24) + ((h * 37) % 11 - 5) * 0.02)::numeric, 3)::float8
+             END
+      FROM generate_series(0, 70) AS h
+      WHERE h <> 10
+      """,
+      """
+      CREATE TEMP TABLE oscillator_readings (
+        id integer PRIMARY KEY,
+        observed_at timestamptz NOT NULL,
+        hz_exact numeric(22,9) NOT NULL,
+        hz float8 NOT NULL
+      )
+      """,
+      """
+      INSERT INTO oscillator_readings
+      SELECT g,
+             timestamptz '2026-03-08 06:00:00+00' + g * interval '1 minute',
+             d.hz,
+             d.hz::float8
+      FROM generate_series(1, 300) AS g
+      CROSS JOIN LATERAL (SELECT 1000000000 + ((g * 7919) % 1001 - 500) * 0.000001 AS hz) AS d
+      """
+    ] do
+  Postgrex.query!(connection, statement, [])
+end
+
+station_columns = %{
+  id: %{type: :integer},
+  observed_at: %{type: :utc_datetime_usec},
+  celsius: %{type: :float}
+}
+
+station_domain = %{
+  name: "Station readings",
+  source: %{
+    source_table: "station_readings",
+    source_schema: "pg_temp",
+    primary_key: :id,
+    fields: [:id, :observed_at, :celsius],
+    redact_fields: [],
+    columns: station_columns,
+    associations: %{}
+  },
+  schemas: %{},
+  joins: %{}
+}
+
+# The expected grid, with each slot's reading (if any) as a left join.
+grid_domain = %{
+  name: "Expected hours",
+  source: %{
+    source_table: "qc_hours",
+    source_schema: "pg_temp",
+    primary_key: :hour,
+    fields: [:hour],
+    redact_fields: [],
+    columns: %{hour: %{type: :utc_datetime_usec}},
+    associations: %{
+      reading: %{
+        queryable: :reading,
+        field: :reading,
+        owner_key: :hour,
+        related_key: :observed_at
+      }
+    }
+  },
+  schemas: %{
+    reading: %{
+      source_table: "station_readings",
+      source_schema: "pg_temp",
+      primary_key: :id,
+      fields: [:id, :observed_at, :celsius],
+      redact_fields: [],
+      columns: station_columns,
+      associations: %{}
+    }
+  },
+  joins: %{reading: %{type: :left, name: "reading"}}
+}
+
+oscillator_domain = %{
+  name: "Oscillator readings",
+  source: %{
+    source_table: "oscillator_readings",
+    source_schema: "pg_temp",
+    primary_key: :id,
+    fields: [:id, :observed_at, :hz_exact, :hz],
+    redact_fields: [],
+    columns: %{
+      id: %{type: :integer},
+      observed_at: %{type: :utc_datetime_usec},
+      hz_exact: %{type: :decimal},
+      hz: %{type: :float}
+    },
+    associations: %{}
+  },
+  schemas: %{},
+  joins: %{}
+}
+
+configure = &Selecto.configure!(&1, connection, adapter: SelectoDBPostgreSQL.Adapter)
+station = configure.(station_domain)
+grid = configure.(grid_domain)
+oscillator = configure.(oscillator_domain)
+:ok
+```
+## 2) Instants stay instants; local days are a query setting
+
+`timestamptz` values arrive as UTC `DateTime`s, and SelectoExplorer builds
+them as a time-zone-aware `{:datetime, :microsecond, "Etc/UTC"}` series.
+Converting the series to Denver time changes how the values are displayed,
+not which instants they are. Across the spring-forward change the offset
+moves from `-07:00` to `-06:00`, and local `02:xx` never occurs.
+
+```elixir
+hours = grid |> Selecto.select(["hour"]) |> Selecto.order_by(["hour"])
+hour_frame = SelectoExplorer.to_dataframe(hours, connection)
+{:datetime, :microsecond, "Etc/UTC"} = DataFrame.dtypes(hour_frame)["hour"]
+
+denver = Series.cast(hour_frame["hour"], {:datetime, :microsecond, "America/Denver"})
+local_labels = denver |> Series.strftime("%Y-%m-%d %H:%M %Z") |> Series.to_list()
+
+assert "2026-03-08 01:00 MST" in local_labels
+assert "2026-03-08 03:00 MDT" in local_labels
+refute Enum.any?(local_labels, &String.starts_with?(&1, "2026-03-08 02:"))
+
+# Same instants, different wall clock.
+assert Series.to_list(hour_frame["hour"]) ==
+         Enum.map(Series.to_list(denver), &DateTime.shift_zone!(&1, "Etc/UTC"))
+
+Enum.slice(local_labels, 23..27)
+```
+Which hours belong to "8 March" is a question for the query, not the frame.
+`Selecto.timezone/2` turns `{:on, "2026-03-08"}` into the right pair of
+instants for that zone. The Denver day has 23 hours.
+
+```elixir
+hours_on = fn zone, day ->
+  {:ok, {[[n]], _, _}} =
+    grid
+    |> Selecto.timezone(zone)
+    |> Selecto.filter({"hour", {:on, day}})
+    |> Selecto.select([{:count, "hour"}])
+    |> Selecto.execute()
+
+  n
+end
+
+assert Enum.map(["2026-03-07", "2026-03-08", "2026-03-09"], &hours_on.("America/Denver", &1)) ==
+         [24, 23, 24]
+
+# The same date in UTC is a different (and 24-hour) window.
+assert hours_on.("Etc/UTC", "2026-03-08") == 24
+```
+Dropping the zone is still possible, explicitly, with `coerce_datetimes: :naive`.
+A naive local wall clock is ambiguous in autumn and missing in spring, so
+keep instants until the last display step.
+
+```elixir
+naive = SelectoExplorer.to_dataframe(hours, connection, coerce_datetimes: :naive)
+{:naive_datetime, :microsecond} = DataFrame.dtypes(naive)["hour"]
+
+{:gap, _just_before, _just_after} =
+  DateTime.from_naive(~N[2026-03-08 02:30:00], "America/Denver", Tzdata.TimeZoneDatabase)
+
+{:ambiguous, _first, _second} =
+  DateTime.from_naive(~N[2026-11-01 01:30:00], "America/Denver", Tzdata.TimeZoneDatabase)
+```
+## 3) Four kinds of bad data, and why they must stay distinct
+
+Join the expected grid to the readings. Each slot falls into exactly one
+state:
+
+| State | Meaning | How it arrives |
+| --- | --- | --- |
+| missing | no row at all; nothing was received | `reading.id` is `nil` |
+| null | a row arrived without a value (dropout) | `celsius` is `nil` |
+| NaN | the driver reported "not a number" (sensor fault code) | Postgrex `:NaN` |
+| ±Inf | overflow, or a division by zero upstream | Postgrex `:inf` / `:"-inf"` |
+
+```elixir
+slots =
+  grid
+  |> Selecto.select(["hour", "reading.id", "reading.celsius"])
+  |> Selecto.order_by(["hour"])
+
+{:ok, {slot_rows, _, _}} = Selecto.execute(slots)
+
+classify = fn
+  [_hour, nil, nil] -> :missing
+  [_hour, _id, nil] -> :null
+  [_hour, _id, :NaN] -> :nan
+  [_hour, _id, :inf] -> :pos_inf
+  [_hour, _id, :"-inf"] -> :neg_inf
+  [_hour, _id, value] when is_float(value) -> :finite
+end
+
+states = Enum.map(slot_rows, classify)
+
+assert Enum.frequencies(states) == %{
+         missing: 1,
+         null: 1,
+         nan: 1,
+         pos_inf: 1,
+         neg_inf: 1,
+         finite: 66
+       }
+
+assert Enum.at(states, 10) == :missing and Enum.at(states, 30) == :nan
+Enum.frequencies(states)
+```
+A `LAG` window on the readings themselves finds the same gap without a grid:
+each row's distance to the previous observation.
+
+```elixir
+gaps =
+  station
+  |> Selecto.select(["id", "observed_at"])
+  |> Selecto.window_function(:lag, ["observed_at"],
+    over: [order_by: ["observed_at"]],
+    as: "previous_at"
+  )
+  |> Selecto.order_by(["observed_at"])
+
+{:ok, {gap_rows, _, _}} = Selecto.execute(gaps)
+
+late =
+  for [id, at, previous] <- gap_rows,
+      previous != nil,
+      DateTime.diff(at, previous) > 3600,
+      do: {id, DateTime.diff(at, previous, :minute)}
+
+assert late == [{12, 120}]
+late
+```
+TimescaleDB users would write the grid as `time_bucket_gapfill('1 hour', ...)`.
+Its `locf(...)` and `interpolate(...)` fill values on the server. The
+generated grid table above is the portable equivalent and needs no
+extension. This workbook does not install or exercise TimescaleDB.
+
+## 4) What `NaN` and infinities do to SQL and to DataFrames
+
+PostgreSQL orders `NaN` above every number, including `+Infinity`, and a
+descending sort puts `NULL`s before both. It counts
+`NaN` as a value, and any arithmetic aggregate that touches it returns `NaN`.
+One fault code poisons the whole column's mean and maximum.
+
+```elixir
+{:ok, {[[mean, max, counted, total]], _, _}} =
+  station
+  |> Selecto.select([{:avg, "celsius"}, {:max, "celsius"}, {:count, "celsius"}, {:count, "id"}])
+  |> Selecto.execute()
+
+assert {mean, max} == {:NaN, :NaN}
+# count(celsius) skips only the NULL; NaN and the infinities are counted.
+assert {counted, total} == {69, 70}
+
+hottest =
+  station
+  |> Selecto.select(["id", "celsius"])
+  |> Selecto.order_by([{"celsius", :desc}])
+  |> Selecto.limit(4)
+
+{:ok, {hottest_rows, _, _}} = Selecto.execute(hottest)
+
+# "Hottest first" ranks the NULL dropout, then the NaN fault, then +Infinity;
+# the real 31.5 spike comes fourth. Descending order puts NULLs first, and NaN
+# sorts above every number.
+assert hottest_rows == [[21, nil], [31, :NaN], [41, :inf], [56, 31.5]]
+hottest_rows
+```
+The DataFrame bridge does not guess. Postgrex spells the special floats as
+`:NaN`, `:inf` and `:"-inf"`, Explorer spells them `:nan`, `:infinity` and
+`:neg_infinity`, and SelectoExplorer refuses the column rather than turn a
+fault code into a null. If a later SelectoExplorer maps them, the check below
+still requires `NaN` to stay distinct from `nil`.
+
+```elixir
+raw = station |> Selecto.select(["id", "observed_at", "celsius"]) |> Selecto.order_by(["id"])
+
+bridge =
+  try do
+    {:ok, SelectoExplorer.to_dataframe(raw, connection)}
+  rescue
+    error -> {:refused, Exception.message(error)}
+  end
+
+case bridge do
+  {:refused, message} ->
+    IO.puts("Expected rejection: " <> message)
+    assert message =~ "NaN"
+
+  {:ok, bridged} ->
+    assert Series.sum(Series.is_nan(bridged["celsius"])) == 1
+    assert Series.nil_count(bridged["celsius"]) == 1
+end
+```
+So map the spellings explicitly at the boundary, and nothing else. `NULL`
+stays `nil`, and every special value keeps its identity.
+
+```elixir
+to_explorer_float = fn
+  :NaN -> :nan
+  :inf -> :infinity
+  :"-inf" -> :neg_infinity
+  value -> value
+end
+
+{:ok, {raw_rows, _, _}} = Selecto.execute(raw)
+
+readings =
+  DataFrame.new(
+    id: Series.from_list(Enum.map(raw_rows, &Enum.at(&1, 0))),
+    observed_at:
+      Series.from_list(Enum.map(raw_rows, &Enum.at(&1, 1)),
+        dtype: {:datetime, :microsecond, "Etc/UTC"}
+      ),
+    celsius:
+      Series.from_list(Enum.map(raw_rows, &to_explorer_float.(Enum.at(&1, 2))), dtype: :f64)
+  )
+
+celsius = readings["celsius"]
+
+# Three different masks. is_nan/is_infinite are themselves nil on a null value.
+assert Series.nil_count(celsius) == 1
+assert celsius |> Series.is_nan() |> Series.fill_missing(false) |> Series.sum() == 1
+assert celsius |> Series.is_infinite() |> Series.fill_missing(false) |> Series.sum() == 2
+assert celsius |> Series.is_finite() |> Series.fill_missing(false) |> Series.sum() == 66
+
+# Explorer, like SQL, lets NaN poison a mean; nil is skipped.
+assert Series.mean(celsius) == :nan
+DataFrame.filter(readings, is_nil(celsius) or not is_finite(celsius))
+```
+QC policy for this station: **quarantine** every non-finite or null value,
+recording why, and keep the clean series for statistics.
+
+```elixir
+qc =
+  DataFrame.mutate(readings,
+    qc_flag:
+      cond do
+        is_nil(celsius) -> "null"
+        is_nan(celsius) -> "nan"
+        is_infinite(celsius) -> "infinite"
+        true -> "ok"
+      end
+  )
+
+clean = DataFrame.filter(qc, qc_flag == "ok")
+assert DataFrame.n_rows(clean) == 66
+assert is_float(Series.mean(clean["celsius"]))
+qc["qc_flag"] |> Series.frequencies() |> DataFrame.to_rows()
+```
+## 5) Rolling z-scores against a trailing baseline
+
+A reading is anomalous when it sits far from its own recent past. The
+baseline is the mean and sample standard deviation of the **previous** six
+readings (`ROWS BETWEEN 6 PRECEDING AND 1 PRECEDING`). Excluding the current
+row stops a spike from inflating its own baseline.
+
+The window runs over **finite readings only**. Every finite float8 lies
+between `-max_float` and `+max_float`. `NaN` sorts above that range, the
+infinities lie outside it and `NULL` fails the comparison, so a `between`
+filter on the domain field removes all four, in SQL. Without that filter, a
+single `NaN` turns every window that contains it into `NaN`, as section 4
+showed for the whole column.
+
+```elixir
+max_float = 1.7976931348623157e308
+trailing = [order_by: ["observed_at"], frame: {:rows, {:preceding, 6}, {:preceding, 1}}]
+
+baseline =
+  station
+  |> Selecto.select(["id", "observed_at", "celsius"])
+  |> Selecto.filter({"celsius", {:between, -max_float, max_float}})
+  |> Selecto.window_function(:avg, ["celsius"], over: trailing, as: "base_mean")
+  |> Selecto.window_function(:stddev, ["celsius"], over: trailing, as: "base_sd")
+  |> Selecto.window_function(:count, ["celsius"], over: trailing, as: "base_n")
+  |> Selecto.order_by(["observed_at"])
+
+{sql, _params} = Selecto.to_sql(baseline)
+assert sql =~ "ROWS BETWEEN 6 PRECEDING AND 1 PRECEDING"
+
+{:ok, {window_rows, _, _}} = Selecto.execute(baseline)
+assert length(window_rows) == 66
+
+scored =
+  for [id, at, value, mean, sd, n] <- window_rows, n >= 4, sd > 0 do
+    %{id: id, observed_at: at, celsius: value, z: (value - mean) / sd, n: n}
+  end
+
+flagged_at = fn threshold -> for %{id: id, z: z} <- scored, abs(z) > threshold, do: id end
+
+# The spike stands out by two orders of magnitude.
+[%{id: 56, z: spike_z}] = Enum.filter(scored, &(&1.id == 56))
+assert spike_z > 50
+
+# A threshold of 4 also flags the reading right after the NULL dropout.
+assert flagged_at.(4.0) == [22, 56]
+assert flagged_at.(6.0) == [56]
+scored |> Enum.sort_by(&(-abs(&1.z))) |> Enum.take(4) |> Enum.map(&Map.take(&1, [:id, :z, :n]))
+```
+Look at the distribution before choosing a threshold. Ordinary readings
+reach `|z| ≈ 4.7` here because six trailing hours lag the daily cycle. The
+worst case is id 22, whose baseline ends before the skipped dropout hour.
+Real QC would detrend first, for example by scoring differences from the
+same hour on previous days. This workbook uses 6.
+
+The SQL baseline can be reproduced in Elixir with **Welford's online
+algorithm**, which updates a running mean and sum of squared deviations
+(`M2`) one value at a time. A sliding window adds the new value and removes
+the one leaving the window. The update never subtracts two large, nearly
+equal sums, which is what makes it numerically stable.
+
+```elixir
+defmodule Welford do
+  @moduledoc "Running mean and variance (Welford 1962), with removal for sliding windows."
+
+  def new, do: {0, 0.0, 0.0}
+
+  def push({n, mean, m2}, x) do
+    n = n + 1
+    delta = x - mean
+    mean = mean + delta / n
+    {n, mean, m2 + delta * (x - mean)}
+  end
+
+  def pop({1, _mean, _m2}, _x), do: new()
+
+  def pop({n, mean, m2}, x) do
+    n = n - 1
+    delta = x - mean
+    mean = mean - delta / n
+    {n, mean, m2 - delta * (x - mean)}
+  end
+
+  def mean({_n, mean, _m2}), do: mean
+  def sample_variance({n, _mean, m2}) when n > 1, do: m2 / (n - 1)
+  def sample_sd(state), do: :math.sqrt(sample_variance(state))
+end
+
+finite_values = Enum.map(window_rows, &Enum.at(&1, 2))
+
+{welford_baselines, _state} =
+  finite_values
+  |> Enum.with_index()
+  |> Enum.map_reduce(Welford.new(), fn {value, index}, state ->
+    {n, _, _} = state
+    snapshot = if n >= 2, do: {Welford.mean(state), Welford.sample_sd(state)}, else: nil
+    state = Welford.push(state, value)
+    state = if index >= 6, do: Welford.pop(state, Enum.at(finite_values, index - 6)), else: state
+    {snapshot, state}
+  end)
+
+window_rows
+|> Enum.zip(welford_baselines)
+|> Enum.each(fn
+  {[_id, _at, _value, _mean, _sd, n], _} when n < 2 ->
+    :ok
+
+  {[_id, _at, _value, mean, sd, _n], {w_mean, w_sd}} ->
+    assert_in_delta w_mean, mean, 1.0e-9
+    assert_in_delta w_sd, sd, 1.0e-9
+end)
+
+:ok
+```
+## 6) Variance on a huge offset: naive formula versus Welford
+
+The oscillator's deviations are a few ten-thousandths of a hertz on a
+`10^9 Hz` carrier. The textbook shortcut `(Σx² - (Σx)²/n) / (n - 1)` squares
+values near `10^18` and then subtracts two such sums. Float64 cannot hold
+that difference, so the result is rounding noise: zero, negative or wildly
+large, depending on the data. Welford
+stays close to the exact answer. The exact answer comes from PostgreSQL's
+`var_samp` over the `numeric` column.
+
+```elixir
+{:ok, {[[exact_var, float_var_sql]], _, _}} =
+  oscillator |> Selecto.select([{:var_samp, "hz_exact"}, {:var_samp, "hz"}]) |> Selecto.execute()
+
+{:ok, {hz_rows, _, _}} =
+  oscillator |> Selecto.select(["hz"]) |> Selecto.order_by(["id"]) |> Selecto.execute()
+
+hz = List.flatten(hz_rows)
+n = length(hz)
+
+naive_var =
+  (Enum.reduce(hz, 0.0, &(&1 * &1 + &2)) - :math.pow(Enum.sum(hz), 2) / n) / (n - 1)
+
+welford_var = hz |> Enum.reduce(Welford.new(), &Welford.push(&2, &1)) |> Welford.sample_variance()
+exact = Decimal.to_float(exact_var)
+
+relative_error = fn estimate -> abs(estimate - exact) / exact end
+
+# The f64 readings themselves are rounded to about 6e-8 Hz, so 1% is the honest bar.
+assert relative_error.(welford_var) < 0.01
+assert relative_error.(float_var_sql) < 0.01
+# The naive formula is wrong by at least half (here it cancels to zero or worse).
+assert relative_error.(naive_var) >= 0.5
+%{exact: exact, welford: welford_var, postgres_float8: float_var_sql, naive: naive_var}
+```
+PostgreSQL's own float8 `var_samp` uses a stable update too (Youngs-Cramer),
+so it agrees with Welford. The unstable step is the naive formula, wherever
+it runs. Use exact `numeric` aggregates when the digits matter, and stable
+algorithms when floats are unavoidable.
+
+## 7) Gap-filling for display, with the fill recorded
+
+For a dashboard, carry the last good value forward (LOCF) across quarantined
+and missing slots, and **keep a column saying which values were filled**.
+Explorer's `fill_missing(:forward)` fills `nil`s, so first map every
+non-finite value to `nil` on purpose. That one explicit step is where
+`NaN` and `nil` are allowed to merge.
+
+```elixir
+grid_frame =
+  DataFrame.new(
+    hour:
+      Series.from_list(Enum.map(slot_rows, &Enum.at(&1, 0)),
+        dtype: {:datetime, :microsecond, "Etc/UTC"}
+      ),
+    state: Series.from_list(Enum.map(states, &Atom.to_string/1)),
+    celsius:
+      Series.from_list(
+        Enum.map(slot_rows, fn row ->
+          with v when is_float(v) <- Enum.at(row, 2), do: v, else: (_ -> nil)
+        end),
+        dtype: :f64
+      )
+  )
+
+display =
+  grid_frame
+  |> DataFrame.mutate(filled: state != "finite")
+  |> DataFrame.put("celsius_locf", Series.fill_missing(grid_frame["celsius"], :forward))
+
+assert Series.sum(display["filled"]) == 5
+assert Series.nil_count(display["celsius_locf"]) == 0
+
+# Slot 10 (missing) shows slot 9's value; slot 30 (NaN) shows slot 29's.
+assert Series.at(display["celsius_locf"], 10) == Series.at(display["celsius"], 9)
+assert Series.at(display["celsius_locf"], 30) == Series.at(display["celsius"], 29)
+DataFrame.slice(display, 8..11)
+```
+## 8) Stream a governed read to Parquet in bounded chunks
+
+`Selecto.execute_stream/2` reads through a database cursor, `max_rows` rows
+per fetch. Writing each chunk as it arrives bounds memory by the chunk size,
+not by the result. Parquet files cannot be appended to, so each chunk becomes
+its own file (`name.0.parquet`, `name.1.parquet`, …). Together they form a
+dataset that Explorer reads back lazily with a glob.
+
+The oscillator export keeps both precision guarantees: `hz_exact` is a
+`decimal(38, 9)` Parquet column and `observed_at` is a UTC timestamp.
+
+```elixir
+export_dir =
+  Path.join(System.tmp_dir!(), "selecto_qc_#{System.unique_integer([:positive, :monotonic])}")
+
+File.mkdir_p!(export_dir)
+
+export_query =
+  oscillator |> Selecto.select(["id", "observed_at", "hz_exact"]) |> Selecto.order_by(["id"])
+
+parquet_files = fn prefix ->
+  export_dir |> File.ls!() |> Enum.filter(&String.starts_with?(&1, prefix)) |> Enum.sort()
+end
+
+:ok
+```
+`SelectoExplorer.StreamingLoader.stream_to_file/4` packages this loop. It
+expects the `{row, columns, aliases}` elements that `Selecto.execute_stream/2`
+documents. At the pinned snapshot, however, the PostgreSQL adapter yields
+`{{row, columns}, [], aliases}`, as the output-formats workbook shows, and the
+loader cannot read that shape. The cell records whichever behaviour the
+installed versions have.
+
+```elixir
+packaged =
+  try do
+    SelectoExplorer.StreamingLoader.stream_to_file(
+      export_query,
+      connection,
+      Path.join(export_dir, "packaged.parquet"),
+      format: :parquet,
+      chunk_size: 100
+    )
+  rescue
+    error -> {:refused, Exception.message(error)}
+  end
+
+case packaged do
+  {:ok, 300} ->
+    assert parquet_files.("packaged.") == Enum.map(0..2, &"packaged.#{&1}.parquet")
+
+  {:refused, message} ->
+    IO.puts("Expected rejection: stream_to_file/4 cannot read this stream payload (#{message})")
+    assert parquet_files.("packaged.") == []
+end
+```
+The same pipeline written out uses only public pieces. It normalizes either
+element shape, chunks the cursor stream, builds each chunk with the domain's
+types (`SelectoExplorer.DataFrameBuilder.build_result/5`) and writes it.
+
+```elixir
+normalize = fn
+  {{row, columns}, _extra, aliases} when is_list(row) -> {row, columns, aliases}
+  {row, columns, aliases} when is_list(row) -> {row, columns, aliases}
+end
+
+{:ok, cursor} = Selecto.execute_stream(export_query, max_rows: 100)
+
+chunks =
+  cursor
+  |> Stream.map(normalize)
+  |> Stream.chunk_every(100)
+  |> Stream.with_index()
+  |> Enum.map(fn {chunk, index} ->
+    {_row, columns, aliases} = hd(chunk)
+    rows = Enum.map(chunk, &elem(&1, 0))
+    frame = SelectoExplorer.DataFrameBuilder.build_result(rows, columns, aliases, export_query)
+    DataFrame.to_parquet!(frame, Path.join(export_dir, "oscillator.#{index}.parquet"))
+    {index, DataFrame.n_rows(frame)}
+  end)
+
+assert chunks == [{0, 100}, {1, 100}, {2, 100}]
+assert parquet_files.("oscillator.") == Enum.map(0..2, &"oscillator.#{&1}.parquet")
+```
+Read the dataset back lazily, filter before collecting, and check that the
+exact decimals and the time zone survived the round trip.
+
+```elixir
+dataset = DataFrame.from_parquet!(Path.join(export_dir, "oscillator.*.parquet"), lazy: true)
+
+reloaded =
+  dataset
+  |> DataFrame.filter(id > 250)
+  |> DataFrame.sort_by(id)
+  |> DataFrame.collect()
+
+assert DataFrame.n_rows(reloaded) == 50
+
+%{"hz_exact" => {:decimal, 38, 9}, "observed_at" => {:datetime, :microsecond, "Etc/UTC"}} =
+  Map.take(DataFrame.dtypes(reloaded), ["hz_exact", "observed_at"])
+
+{:ok, {[[expected_hz]], _, _}} =
+  oscillator |> Selecto.select(["hz_exact"]) |> Selecto.filter({"id", 251}) |> Selecto.execute()
+
+assert Decimal.equal?(Series.first(reloaded["hz_exact"]), expected_hz)
+DataFrame.head(reloaded, 3)
+```
+## 9) Clean up
+
+```elixir
+File.rm_rf!(export_dir)
+:ok = GenServer.stop(connection)
+```
+What the checks prove: missing, `NULL`, `NaN` and `±Infinity` readings are
+told apart from SQL to DataFrame, and any merging is an explicit, recorded
+step. Local-day membership across a daylight-saving change comes from the
+query's zone. The rolling baseline excludes non-finite values in SQL and
+matches a sliding Welford computation. The naive variance formula fails on
+a large offset where Welford, PostgreSQL float8 and exact `numeric` agree.
+The Parquet export is chunked and keeps decimals and time zones.
+
+What they do not prove: memory use (the chunk counts show chunk sizes, not
+process heap), TimescaleDB's gap-filling functions, or anomaly
+thresholds for real sensors. A z-score threshold of 6 over six trailing
+points is a teaching choice for this fixture, not a recommendation.

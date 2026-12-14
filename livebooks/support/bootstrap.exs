@@ -7,6 +7,7 @@ defmodule SelectoLivebooksNotebookBootstrap do
   @selecto_db_postgresql_root Path.join(@workspace_root, "selecto_db_postgresql")
   @components_root Path.join(@workspace_root, "selecto_components")
   @templates_root Path.join(@workspace_root, "selecto_templates")
+  @explorer_root Path.join(@workspace_root, "selecto_explorer")
 
   @pins_file Path.join(__DIR__, "dependency_pins.exs")
   @external_resource @pins_file
@@ -101,6 +102,49 @@ defmodule SelectoLivebooksNotebookBootstrap do
     :ok
   end
 
+  # Explorer DataFrames over governed Selecto reads (SelectoExplorer), without
+  # the Ecto sample app: the scientific workbooks connect with Postgrex.
+  def explorer_deps do
+    [
+      selecto_dep(),
+      selecto_db_postgresql_dep(),
+      explorer_dep(),
+      {:explorer, "~> 0.11"},
+      {:kino, "~> 0.12"}
+    ]
+  end
+
+  # explorer_deps/0 plus Nx and Scholar for modelling on DataFrame columns.
+  def statistics_deps do
+    explorer_deps() ++ [{:nx, "~> 0.9"}, {:scholar, "~> 0.4"}]
+  end
+
+  def install_explorer! do
+    Mix.install(explorer_deps(),
+      config: [selecto: [default_adapter: SelectoDBPostgreSQL.Adapter]]
+    )
+
+    print_explorer_deps()
+  end
+
+  def install_statistics! do
+    Mix.install(statistics_deps(),
+      config: [selecto: [default_adapter: SelectoDBPostgreSQL.Adapter]]
+    )
+
+    print_explorer_deps()
+    IO.puts("Nx backend: #{inspect(apply(Nx, :default_backend, []))}")
+    :ok
+  end
+
+  defp print_explorer_deps do
+    IO.puts("Using Selecto dependency: #{inspect(selecto_dep())}")
+    IO.puts("Using Selecto DB PostgreSQL dependency: #{inspect(selecto_db_postgresql_dep())}")
+    IO.puts("Using SelectoExplorer dependency: #{inspect(explorer_dep())}")
+    IO.puts("Explorer setup uses Postgrex directly; no Ecto repo configuration was installed.")
+    :ok
+  end
+
   def repo_config do
     [
       database: env("SELECTO_LIVEBOOKS_DB", "selecto_livebooks_dev"),
@@ -149,6 +193,16 @@ defmodule SelectoLivebooksNotebookBootstrap do
       @components_root,
       @pins.selecto_components[:git],
       @pins.selecto_components[:ref]
+    )
+  end
+
+  def explorer_dep do
+    source_dep(
+      :selecto_explorer,
+      "SELECTO_LIVE_SELECTO_EXPLORER_PATH",
+      @explorer_root,
+      @pins.selecto_explorer[:git],
+      @pins.selecto_explorer[:ref]
     )
   end
 

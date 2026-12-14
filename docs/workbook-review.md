@@ -1,7 +1,29 @@
 # Livebook relevance review — September 2026
 
 The September review now covers 33 notebooks, with a dedicated action and
-domain-contract learning path.
+domain-contract learning path. The December addendum below adds two
+scientific workbooks (46 notebooks in the index).
+
+## December 13: scientific and statistical hygiene (SEL-114)
+
+Two temporary-table PostgreSQL workbooks teach analysis over SelectoExplorer
+DataFrames, where silent precision loss and silent value coercion do the most
+damage:
+
+| Workbook | Executable boundary |
+| --- | --- |
+| `selecto_explorer_statistics_workbook.livemd` | `numeric` columns arrive as `{:decimal, 38, scale}` and round-trip exactly; `coerce_decimals: :f64` visibly loses nano-units; exact SQL `avg`/`stddev_samp`/`var_samp`; `percentiles/5` agrees between forced SQL pushdown and memory, and refuses `LIMIT` with `pushdown: true`; SQL and in-memory moving averages agree; Scholar OLS matches closed-form `Decimal` coefficients on a balanced design; ridge shrinks monotonically; a seeded `TABLESAMPLE` view returns identical rows on re-read, different rows for another seed, a binomially plausible size, and a full-model estimate near the full-data coefficient. |
+| `selecto_explorer_timeseries_qc_workbook.livemd` | UTC instants survive into a zone-aware series; Denver display skips local 02:xx; `Selecto.timezone/2` gives 24/23/24-hour days; missing, `NULL`, `NaN`, `+Inf`, `-Inf` and finite slots are classified distinctly; `NaN` poisons SQL aggregates and sorts above numbers, with `NULL`s first in descending order; SelectoExplorer refuses `:NaN` floats rather than nulling them; an explicit boundary mapping keeps three Explorer masks distinct; finite-only rolling baselines match sliding Welford; the naive variance formula fails where Welford, PostgreSQL float8 and exact `numeric` agree; LOCF filling is recorded; a cursor stream is written as three Parquet chunks that keep `decimal(38, 9)` and UTC. |
+
+Two upstream gaps are recorded where they occur rather than worked around
+silently. `SelectoExplorer.StreamingLoader` expects `{row, columns, aliases}`
+stream elements, but the pinned PostgreSQL stream yields
+`{{row, columns}, [], aliases}`, so the QC workbook writes the chunks with
+public pieces and records the loader's behaviour. Separately, the in-memory
+path of `percentiles/5` needs the query to select the column. Selecto has no
+`TABLESAMPLE` clause, so the sample is a session-local view that governed
+queries read. These workbooks do not exercise TimescaleDB, measure memory,
+or claim `REPEATABLE` samples survive table changes or PostgreSQL upgrades.
 
 ## September 5: application boundary follow-through
 

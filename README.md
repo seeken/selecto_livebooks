@@ -71,6 +71,30 @@ PostgreSQL fixtures. Every setup uses the same pinned dependency snapshot.
 
 Synonyms need no database; the other four use temporary PostgreSQL tables.
 
+## Scientific and statistical workbooks
+
+These two use [SelectoExplorer](https://github.com/seeken/selecto_explorer)
+DataFrames over governed reads, and each check compares a result with an
+exact or independent reference:
+
+1. [Statistical analysis and regression](livebooks/selecto_explorer_statistics_workbook.livemd):
+   exact `{:decimal, 38, scale}` columns instead of silent `:f64`, exact
+   database summary statistics, `SelectoExplorer.Aggregations.percentiles/5`
+   and `moving_average/3` pushed down to SQL, Scholar OLS and ridge regression
+   checked against closed-form `Decimal` answers, and reproducible
+   `TABLESAMPLE BERNOULLI (p) REPEATABLE (seed)` samples with provenance.
+2. [Time-series quality control](livebooks/selecto_explorer_timeseries_qc_workbook.livemd):
+   time-zone-aware instants and local days across a daylight-saving change,
+   missing versus `NULL` versus `NaN` versus `±Infinity`, an expected-hours grid
+   and `LAG` gap detection, rolling z-scores over finite readings checked
+   against sliding Welford variance, naive-versus-stable variance on a huge
+   offset, recorded LOCF filling, and chunked Parquet export that keeps
+   decimals and time zones.
+
+Both use temporary PostgreSQL tables (no extensions; TimescaleDB is described,
+not required). Their setup cell installs Explorer and, for the regression
+workbook, Nx and Scholar.
+
 ## Workbook index
 
 **No database** — every Elixir cell is executed by the default test suite:
@@ -107,6 +131,8 @@ Synonyms need no database; the other four use temporary PostgreSQL tables.
 | [Time-aware queries](livebooks/selecto_time_aware_queries_workbook.livemd) | `as_of` clocks, timezones, DST-length days and refused clocks |
 | [Ranked full-text search](livebooks/selecto_text_search_ranking_workbook.livemd) | Rank plus filter, ordering by the rank alias, configurations, query modes and refusals |
 | [Paging totals and plans](livebooks/selecto_paging_totals_and_plans_workbook.livemd) | Counts and sums over the page query, join multiplication, EXPLAIN |
+| [Statistical analysis and regression](livebooks/selecto_explorer_statistics_workbook.livemd) | Exact decimals in Explorer, SQL percentiles and moving averages, Scholar regression against exact references, seeded `TABLESAMPLE` |
+| [Time-series quality control](livebooks/selecto_explorer_timeseries_qc_workbook.livemd) | Time zones and DST days, NULL/NaN/±Inf triage, gap detection, rolling z-scores and Welford, streamed Parquet |
 
 **Seeded PostgreSQL reference track** — run `mix setup` in a disposable database:
 
@@ -127,7 +153,7 @@ Synonyms need no database; the other four use temporary PostgreSQL tables.
 | [VALUES lookups](livebooks/selecto_values_lookup_workbook.livemd) | Small inline lookup relations and plan inspection |
 | [Output formats and execution](livebooks/selecto_output_formats_execution_workbook.livemd) | Result shapes, exports, stream contracts, read deadlines and measurement caveats |
 
-All 44 notebooks receive syntax/integrity checks. The seeded execution gate also
+All 46 notebooks receive syntax/integrity checks. The seeded execution gate also
 runs all 14 reference notebooks and rejects known unexpected-error markers.
 Exploratory cells and intentionally printed negative cases are not exhaustive
 correctness proofs; the new workflows additionally assert concrete outcomes.
@@ -175,7 +201,7 @@ mise exec -- env SELECTO_ECOSYSTEM_USE_LOCAL=1 mix test
 ```
 
 Live gate: point it at an **existing disposable** PostgreSQL database. No sample
-migrations/seeds are required for these eleven workbooks:
+migrations/seeds are required for these thirteen workbooks:
 
 ```bash
 mise exec -- env SELECTO_ECOSYSTEM_USE_LOCAL=1 \
@@ -183,6 +209,23 @@ mise exec -- env SELECTO_ECOSYSTEM_USE_LOCAL=1 \
   SELECTO_LIVEBOOKS_DB_PORT=5432 \
   mix test --include postgres test/notebook_execution_test.exs
 ```
+
+For local runs, prefer the ephemeral RAM-disk PostgreSQL managed by `mise`
+(`fsync`, `synchronous_commit` and `full_page_writes` off; the data directory
+lives on a RAM disk and is destroyed on stop):
+
+```bash
+mise run pg:ram:start
+mise run test:postgres                       # the isolated-fixture gate above
+mise run notebook:postgres livebooks/selecto_explorer_statistics_workbook.livemd
+mise run pg:ram:stop
+mise run pg:ram:status                       # STOPPED, no leftover RAM mounts
+```
+
+`mise run test` is the default gate, and `mise run test:pinned` runs it
+against the pinned dependency snapshot instead of sibling checkouts (in a
+separate `tmp/pinned` build). Set `SELECTO_ECOSYSTEM_USE_LOCAL=0` for the
+PostgreSQL tasks to do the same.
 
 Seeded reference gate: first initialize a **disposable** database with `mix setup`
 using the same environment. These 14 notebooks can modify fixture data and write
@@ -213,8 +256,12 @@ new workflows check concrete results and negative cases, not just SQL text.
   `SELECTO_ECOSYSTEM_USE_LOCAL=0` to test standalone pinned dependencies;
   Git mode uses SSH and requires GitHub access.
 - Existing `SELECTO_LIVE_SELECTO_PATH`,
-  `SELECTO_LIVE_SELECTO_DB_POSTGRESQL_PATH` and
-  `SELECTO_LIVE_SELECTO_COMPONENTS_PATH` overrides remain supported.
+  `SELECTO_LIVE_SELECTO_DB_POSTGRESQL_PATH`,
+  `SELECTO_LIVE_SELECTO_COMPONENTS_PATH` and
+  `SELECTO_LIVE_SELECTO_EXPLORER_PATH` overrides remain supported.
+- `selecto_explorer`, Explorer, Nx and Scholar are notebook-only
+  dependencies (`install_explorer!/0`, `install_statistics!/0`); the Mix
+  project does not depend on them.
 - Core/strict/workflow examples use explicit `Selecto.Runtime.Context` values.
   The database fixtures use Postgrex directly; Ecto belongs only to the shared
   seeded sample app, not to the Selecto query-building requirement.
@@ -225,7 +272,7 @@ new workflows check concrete results and negative cases, not just SQL text.
 
 `livebooks/` contains notebooks and shared bootstrap/fixtures. `config/`,
 `lib/`, and `priv/` contain the optional seeded app. `scripts/` and `test/`
-hold the executable gates.
+hold the executable gates; `mise.toml` names the repeatable tasks.
 
 The seeded e-commerce model covers categories, suppliers, products, tags,
 customers, orders, order items, hierarchical employees, and reviews.

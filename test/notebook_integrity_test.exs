@@ -15,6 +15,51 @@ defmodule SelectoLivebooks.NotebookIntegrityTest do
     end)
   end
 
+  @fence_languages ~w(elixir bash sql mermaid kotlin ruby scala)
+
+  test "every notebook is well-formed Livebook markdown" do
+    for path <- Path.wildcard(Path.join(@livebook_dir, "*.livemd")) do
+      name = Path.relative_to(path, @repo_root)
+      lines = path |> File.read!() |> String.split("\n")
+
+      {state, titles} =
+        lines
+        |> Enum.with_index(1)
+        |> Enum.reduce({:prose, []}, fn {line, number}, {state, titles} ->
+          case {state, Regex.run(~r/^```(\S*)\s*$/, line)} do
+            {:prose, [_, ""]} ->
+              flunk("#{name}:#{number} opens a code block without a language")
+
+            {:prose, [_, language]} ->
+              assert language in @fence_languages,
+                     "#{name}:#{number} uses unexpected fence language #{inspect(language)}"
+
+              {{:code, number}, titles}
+
+            {{:code, _opened}, [_, ""]} ->
+              {:prose, titles}
+
+            {{:code, opened}, [_, language]} ->
+              flunk("#{name}:#{number} opens #{language} inside the block from line #{opened}")
+
+            {:prose, nil} ->
+              if String.starts_with?(line, "# "),
+                do: {:prose, [number | titles]},
+                else: {:prose, titles}
+
+            {code, nil} ->
+              {code, titles}
+          end
+        end)
+
+      if state != :prose do
+        flunk("#{name} ends inside a code block opened at line #{elem(state, 1)}")
+      end
+
+      assert titles == [1], "#{name} must have exactly one level-1 title, on its first line"
+    end
+  end
+
   test "every workbook is discoverable in the README" do
     readme = File.read!(Path.join(@repo_root, "README.md"))
 

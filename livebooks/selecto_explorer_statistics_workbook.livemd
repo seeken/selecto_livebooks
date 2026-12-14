@@ -1,0 +1,594 @@
+# Scientific Workbooks: Statistical Analysis and Regression
+
+Business question: an assay lab reads 2,000 wells across four plates at five
+doses. The instrument reports a signal on a one-billion baseline with
+nano-unit resolution. The analyst needs per-plate summary statistics,
+percentiles, a smoothed QC trace and a dose-response regression. Every
+reported digit must be traceable, and a rerun must reproduce the same sample.
+
+This workbook keeps four lines visible:
+
+- **Exact until you choose otherwise.** `numeric` columns arrive in Explorer as
+  `{:decimal, 38, scale}` series. Converting to `:f64` is an explicit step you
+  take at the modelling boundary, after exact centering.
+- **Push aggregation to the database.** `SelectoExplorer.Aggregations.percentiles/5`
+  and `moving_average/3` compile to `PERCENTILE_DISC`/`PERCENTILE_CONT` and
+  `AVG(...) OVER (...)` over the governed query, so only results cross the wire.
+- **Check models against exact references.** Scholar's least-squares
+  coefficients are compared with closed-form answers computed in `Decimal`.
+- **Reproducible sampling.** `TABLESAMPLE BERNOULLI (p) REPEATABLE (seed)`
+  returns the same rows for the same seed on an unchanged table.
+
+Requires an existing PostgreSQL database via `SELECTO_LIVEBOOKS_DB*`. It uses
+one session-local **temporary table** and two **temporary views**.
+
+## Setup
+
+`install_statistics!/0` installs Selecto, the PostgreSQL adapter,
+SelectoExplorer, Explorer, Nx and Scholar from the pinned snapshot. Nx runs on
+its default `Nx.BinaryBackend`: plenty for 2,000 rows, and no native compiler
+is needed.
+
+```elixir
+Code.require_file(Path.expand("support/bootstrap.exs", __DIR__))
+SelectoLivebooksNotebookBootstrap.install_statistics!()
+```
+## 1) A dose-response assay with nano-unit readings
+
+Well `g` sits on plate `P((g % 4) + 1)` at dose `0.5 * 2^(g % 5)`: 0.5, 1, 2,
+4 or 8. Because 4 and 5 are coprime, every plate sees every dose exactly 100
+times. That **balanced design** makes dose and plate uncorrelated, which
+section 6 uses as an exact check on the regression.
+
+`response` is the true model `2.5 * dose + 0.75 * plate_index` plus a
+deterministic noise term in `[-0.05, 0.05]` and a nano-unit tag. `signal` is
+what the instrument reports: `1_000_000_000 + response`, which needs 19
+significant digits.
+
+```elixir
+import ExUnit.Assertions
+alias Explorer.{DataFrame, Series}
+require Explorer.DataFrame
+
+connection_config =
+  SelectoLivebooksNotebookBootstrap.repo_config()
+  |> Keyword.put(:pool_size, 1)
+
+{:ok, connection} = Postgrex.start_link(connection_config)
+
+for statement <- [
+      """
+      CREATE TEMP TABLE assay_readings (
+        id integer PRIMARY KEY,
+        plate text NOT NULL,
+        dose numeric(8,4) NOT NULL,
+        response numeric(14,9) NOT NULL,
+        signal numeric(24,9) NOT NULL,
+        measured_at timestamptz NOT NULL
+      )
+      """,
+      """
+      INSERT INTO assay_readings
+      SELECT g,
+             'P' || ((g % 4) + 1),
+             d.dose,
+             r.response,
+             1000000000 + r.response,
+             timestamptz '2026-03-02 08:00:00+00' + g * interval '90 seconds'
+      FROM generate_series(1, 2000) AS g
+      CROSS JOIN LATERAL (SELECT (0.5 * power(2, g % 5))::numeric(8,4) AS dose) AS d
+      CROSS JOIN LATERAL (
+        SELECT round(2.5 * d.dose + 0.75 * (g % 4)
+                     + ((g * 7919) % 1001 - 500) * 0.0001
+                     + (g % 7) * 0.000000001, 9) AS response
+      ) AS r
+      """
+    ] do
+  Postgrex.query!(connection, statement, [])
+end
+
+assay_domain = fn relation ->
+  %{
+    name: "Assay readings (#{relation})",
+    source: %{
+      source_table: relation,
+      source_schema: "pg_temp",
+      primary_key: :id,
+      fields: [:id, :plate, :dose, :response, :signal, :measured_at],
+      redact_fields: [],
+      columns: %{
+        id: %{type: :integer},
+        plate: %{type: :string},
+        dose: %{type: :decimal},
+        response: %{type: :decimal},
+        signal: %{type: :decimal},
+        measured_at: %{type: :utc_datetime_usec}
+      },
+      associations: %{}
+    },
+    schemas: %{},
+    joins: %{}
+  }
+end
+
+readings =
+  Selecto.configure!(assay_domain.("assay_readings"), connection,
+    adapter: SelectoDBPostgreSQL.Adapter
+  )
+
+{:ok, 2000, _meta} = readings |> Selecto.select(["id"]) |> Selecto.execute_count_with_metadata()
+:ok
+```
+## 2) Exact decimals all the way into the DataFrame
+
+SelectoExplorer builds `numeric` columns as Explorer decimal series with the
+scale the values need. Nothing is rounded on the way in.
+
+```elixir
+wells =
+  readings
+  |> Selecto.select(["id", "plate", "dose", "response", "signal", "measured_at"])
+  |> Selecto.order_by(["id"])
+
+frame = SelectoExplorer.to_dataframe(wells, connection)
+
+%{"dose" => {:decimal, 38, 4}, "response" => {:decimal, 38, 9}, "signal" => {:decimal, 38, 9}} =
+  Map.take(DataFrame.dtypes(frame), ["dose", "response", "signal"])
+
+# Well 1: dose 1.0, plate P2, noise +0.0412, nano tag 1.
+first_signal = frame["signal"] |> Series.first()
+assert Decimal.equal?(first_signal, "1000000003.291200001")
+
+# The same value through f64 has lost its last nine digits.
+lossy = Decimal.from_float(Decimal.to_float(first_signal))
+refute Decimal.equal?(lossy, first_signal)
+DataFrame.head(frame, 3)
+```
+The old lossy behaviour is still available, explicitly. `coerce_decimals: :f64`
+returns floats, and every reading whose nano-unit tag (`id % 7`) is non-zero
+stops round-tripping.
+
+```elixir
+float_frame = SelectoExplorer.to_dataframe(wells, connection, coerce_decimals: :f64)
+{:f, 64} = DataFrame.dtypes(float_frame)["signal"]
+
+round_trips =
+  [
+    Series.to_list(frame["id"]),
+    Series.to_list(frame["signal"]),
+    Series.to_list(float_frame["signal"])
+  ]
+  |> Enum.zip_with(fn [id, exact, float] ->
+    {rem(id, 7), Decimal.equal?(Decimal.from_float(float), exact)}
+  end)
+
+# f64 carries about 16 significant digits; these readings need 19.
+refute Enum.any?(round_trips, fn {tag, survived?} -> tag != 0 and survived? end)
+Enum.frequencies(round_trips)
+```
+**Center exactly, then convert.** Subtracting the baseline in `Decimal` first
+recovers `response` digit for digit. Subtracting after conversion to f64
+cannot, because the digits are already gone.
+
+```elixir
+baseline = Decimal.new("1000000000")
+
+centered_exact =
+  frame["signal"] |> Series.to_list() |> Enum.map(&Decimal.sub(&1, baseline))
+
+assert centered_exact
+       |> Enum.zip(Series.to_list(frame["response"]))
+       |> Enum.all?(fn {a, b} -> Decimal.equal?(a, b) end)
+
+centered_float = float_frame["signal"] |> Series.to_list() |> Enum.map(&(&1 - 1.0e9))
+
+worst_float_error =
+  centered_float
+  |> Enum.zip(Series.to_list(frame["response"]))
+  |> Enum.map(fn {f, exact} -> abs(f - Decimal.to_float(exact)) end)
+  |> Enum.max()
+
+# Each f64 reading near 1e9 is only good to about 6e-8.
+assert worst_float_error > 1.0e-9 and worst_float_error < 1.0e-6
+worst_float_error
+```
+## 3) Summary statistics computed by the database
+
+PostgreSQL computes `avg`, `stddev_samp` and `var_samp` over `numeric` exactly
+(to `numeric` precision), and only four rows come back. Explorer 0.13 decimal
+series do not implement `sum`/`mean`, so exact statistics belong in SQL. Use
+in-memory floats only when you have decided that float precision is enough.
+
+```elixir
+per_plate =
+  readings
+  |> Selecto.select([
+    "plate",
+    {:count, "id"},
+    {:avg, "response"},
+    {:stddev_samp, "response"},
+    {:var_samp, "response"},
+    {:min, "response"},
+    {:max, "response"}
+  ])
+  |> Selecto.group_by(["plate"])
+  |> Selecto.order_by(["plate"])
+
+{:ok, {plate_rows, _columns, _aliases}} = Selecto.execute(per_plate)
+
+plate_stats =
+  Map.new(plate_rows, fn [plate, n, mean, sd, var, lo, hi] ->
+    {plate, %{n: n, mean: mean, sd: sd, var: var, min: lo, max: hi}}
+  end)
+
+assert Enum.all?(plate_stats, fn {_plate, stats} -> stats.n == 500 end)
+assert Enum.all?(plate_stats, fn {_plate, stats} -> match?(%Decimal{}, stats.mean) end)
+
+# Exact variance is exactly the square of the exact standard deviation, to numeric precision.
+p1 = plate_stats["P1"]
+
+assert Decimal.compare(Decimal.abs(Decimal.sub(Decimal.mult(p1.sd, p1.sd), p1.var)), "1e-15") ==
+         :lt
+
+plate_stats
+```
+The same statistics in memory on f64 agree to about twelve significant
+digits, because `response` is small. Section 2 showed what happens to f64 on
+`signal`.
+
+```elixir
+p1_response =
+  frame
+  |> DataFrame.filter(plate == "P1")
+  |> DataFrame.pull("response")
+  |> Series.cast(:f64)
+
+assert_in_delta Series.mean(p1_response), Decimal.to_float(p1.mean), 1.0e-12
+assert_in_delta Series.variance(p1_response), Decimal.to_float(p1.var), 1.0e-10
+```
+## 4) Percentiles pushed down to SQL
+
+`percentiles/5` sends one `PERCENTILE_DISC(...) WITHIN GROUP (ORDER BY ...)`
+row per request when the query has no grouping, paging or set operations.
+`method: :disc` returns an actual reading, exact in the column's own type.
+`method: :cont` interpolates as `PERCENTILE_CONT` does and returns floats.
+
+```elixir
+fractions = [0.05, 0.5, 0.95]
+
+disc =
+  SelectoExplorer.Aggregations.percentiles(readings, connection, "signal", fractions,
+    method: :disc
+  )
+
+assert Enum.all?(Map.values(disc), &match?(%Decimal{}, &1))
+
+# pushdown: true raises instead of silently loading the column, so this ran in SQL.
+^disc =
+  SelectoExplorer.Aggregations.percentiles(readings, connection, "signal", fractions,
+    method: :disc,
+    pushdown: true
+  )
+
+# The in-memory path implements the same definition and agrees exactly. It loads
+# the column from the query's own selection, so select it.
+in_memory =
+  readings
+  |> Selecto.select(["signal"])
+  |> SelectoExplorer.Aggregations.percentiles(connection, "signal", fractions,
+    method: :disc,
+    pushdown: false
+  )
+
+assert Enum.all?(fractions, &Decimal.equal?(disc[&1], in_memory[&1]))
+
+cont = SelectoExplorer.Aggregations.percentiles(readings, connection, "response", fractions)
+assert is_float(cont[0.5])
+disc
+```
+Percentiles are filter-aware: a filtered query is pushed down with its `WHERE`
+clause. A query with `LIMIT` would change which rows the aggregate sees, so
+pushdown refuses it. The default `:auto` mode computes such a query in memory
+instead.
+
+```elixir
+%{0.5 => overall_median} =
+  SelectoExplorer.Aggregations.percentiles(readings, connection, "response", [0.5], method: :disc)
+
+%{0.5 => p4_median} =
+  readings
+  |> Selecto.filter({"plate", "P4"})
+  |> SelectoExplorer.Aggregations.percentiles(connection, "response", [0.5], method: :disc)
+
+# P4 carries the largest plate effect, so its median sits above the overall one.
+assert Decimal.compare(p4_median, overall_median) == :gt
+
+limited =
+  readings |> Selecto.select(["id", "response"]) |> Selecto.order_by(["id"]) |> Selecto.limit(10)
+
+expected_rejection =
+  assert_raise ArgumentError,
+               ~r/cannot push percentiles down to SQL: the query has a LIMIT/,
+               fn ->
+                 SelectoExplorer.Aggregations.percentiles(limited, connection, "response", [0.5],
+                   pushdown: true
+                 )
+               end
+
+IO.puts("Expected rejection: " <> Exception.message(expected_rejection))
+
+%{0.5 => first_ten_median} =
+  SelectoExplorer.Aggregations.percentiles(limited, connection, "response", [0.5], method: :disc)
+
+# The first ten wells' median is one of the first ten responses.
+{:ok, {first_ten, _, _}} = Selecto.execute(limited)
+assert Enum.any?(first_ten, fn [_id, response] -> Decimal.equal?(response, first_ten_median) end)
+```
+## 5) A smoothed QC trace as a SQL window
+
+`moving_average/3` adds `AVG(response) OVER (ORDER BY measured_at ROWS BETWEEN
+4 PRECEDING AND CURRENT ROW)`. Early rows average the rows they have, as both
+SQL and Explorer's `window_mean/2` do. The new column is always `:f64`: an
+average is a derived estimate, not a reading.
+
+```elixir
+p1_trace =
+  readings
+  |> Selecto.select(["id", "measured_at", "response"])
+  |> Selecto.filter({"plate", "P1"})
+
+pushed =
+  SelectoExplorer.Aggregations.moving_average(p1_trace, connection,
+    column: "response",
+    window: 5,
+    order_by: "measured_at",
+    pushdown: true
+  )
+
+local =
+  SelectoExplorer.Aggregations.moving_average(p1_trace, connection,
+    column: "response",
+    window: 5,
+    order_by: "measured_at",
+    pushdown: false
+  )
+
+{:f, 64} = DataFrame.dtypes(pushed)["ma_5_response"]
+assert DataFrame.n_rows(pushed) == 500
+
+pushed["ma_5_response"]
+|> Series.to_list()
+|> Enum.zip(Series.to_list(local["ma_5_response"]))
+|> Enum.each(fn {sql, mem} -> assert_in_delta sql, mem, 1.0e-12 end)
+
+# Row 1 averages only itself; row 5 is the first full window.
+[first_reading | _] = Series.to_list(pushed["response"])
+assert_in_delta Series.first(pushed["ma_5_response"]), Decimal.to_float(first_reading), 1.0e-12
+DataFrame.head(pushed, 6)
+```
+## 6) Regression with Scholar, checked against exact answers
+
+The design matrix is built **explicitly**: dose plus one-hot plate indicators
+(P1 is the baseline), each cast to `:f64` on purpose. Scholar fits ordinary
+least squares and ridge regression on `Nx` tensors.
+
+```elixir
+design_matrix = fn data ->
+  dummies = DataFrame.dummies(data, ["plate"])
+  as_f64 = fn series -> series |> Series.cast(:f64) |> Series.to_tensor() end
+
+  x =
+    Nx.stack(
+      [
+        as_f64.(data["dose"]),
+        as_f64.(dummies["plate_P2"]),
+        as_f64.(dummies["plate_P3"]),
+        as_f64.(dummies["plate_P4"])
+      ],
+      axis: 1
+    )
+
+  {x, as_f64.(data["response"])}
+end
+
+{x, y} = design_matrix.(frame)
+{2000, 4} = Nx.shape(x)
+
+ols = Scholar.Linear.LinearRegression.fit(x, y)
+[dose_coef, p2_coef, p3_coef, p4_coef] = Nx.to_flat_list(ols.coefficients)
+{dose_coef, p2_coef, p3_coef, p4_coef, Nx.to_number(ols.intercept)}
+```
+Because the design is balanced, the multiple-regression coefficients have
+exact closed forms:
+
+- the dose coefficient equals the simple regression slope of response on
+  dose, `Sxy / Sxx`
+- each plate coefficient equals that plate's mean response minus plate P1's
+  mean, which section 3 already computed exactly in SQL
+
+These references are computed in `Decimal` from exact data, not from Nx.
+
+```elixir
+exact_slope = fn xs, ys ->
+  n = Decimal.new(length(xs))
+  mean_x = xs |> Enum.reduce(Decimal.new(0), &Decimal.add/2) |> Decimal.div(n)
+  mean_y = ys |> Enum.reduce(Decimal.new(0), &Decimal.add/2) |> Decimal.div(n)
+
+  {sxy, sxx} =
+    Enum.zip_reduce(xs, ys, {Decimal.new(0), Decimal.new(0)}, fn xi, yi, {sxy, sxx} ->
+      dx = Decimal.sub(xi, mean_x)
+
+      {Decimal.add(sxy, Decimal.mult(dx, Decimal.sub(yi, mean_y))),
+       Decimal.add(sxx, Decimal.mult(dx, dx))}
+    end)
+
+  Decimal.div(sxy, sxx)
+end
+
+dose_slope = exact_slope.(Series.to_list(frame["dose"]), Series.to_list(frame["response"]))
+plate_shift = fn plate -> Decimal.sub(plate_stats[plate].mean, plate_stats["P1"].mean) end
+
+assert_in_delta dose_coef, Decimal.to_float(dose_slope), 1.0e-9
+assert_in_delta p2_coef, Decimal.to_float(plate_shift.("P2")), 1.0e-9
+assert_in_delta p3_coef, Decimal.to_float(plate_shift.("P3")), 1.0e-9
+assert_in_delta p4_coef, Decimal.to_float(plate_shift.("P4")), 1.0e-9
+
+# The generating model was 2.5 per dose unit and 0.75 per plate step.
+assert_in_delta dose_coef, 2.5, 0.01
+assert_in_delta p3_coef - p2_coef, 0.75, 0.01
+dose_slope
+```
+Fit quality and residual shape come from Scholar's metrics and statistics.
+The residual variance is compared with the noise the fixture injected.
+
+```elixir
+predicted = Scholar.Linear.LinearRegression.predict(ols, x)
+r2 = y |> Scholar.Metrics.Regression.r2_score(predicted) |> Nx.to_number()
+assert r2 > 0.999
+
+residuals = Nx.subtract(y, predicted)
+residual_sd = residuals |> Nx.standard_deviation(ddof: 5) |> Nx.to_number()
+
+# Uniform noise on [-0.05, 0.05] has standard deviation 0.1 / sqrt(12), about 0.0289.
+assert_in_delta residual_sd, 0.1 / :math.sqrt(12), 0.002
+
+# The dose levels (0.5 to 8, doubling) are right-skewed; Scholar agrees.
+dose_column = x |> Nx.slice_along_axis(0, 1, axis: 1) |> Nx.squeeze()
+assert Nx.to_number(Scholar.Stats.skew(dose_column)) > 0
+%{r2: r2, residual_sd: residual_sd}
+```
+Ridge regression trades bias for variance by penalizing coefficient size.
+Its dose coefficient shrinks toward zero as `alpha` grows, and as `alpha`
+approaches zero it recovers the OLS answer.
+
+```elixir
+ridge_dose = fn alpha ->
+  x
+  |> Scholar.Linear.RidgeRegression.fit(y, alpha: alpha)
+  |> Map.fetch!(:coefficients)
+  |> Nx.to_flat_list()
+  |> hd()
+end
+
+[tiny, moderate, strong] = Enum.map([1.0e-8, 1_000.0, 100_000.0], ridge_dose)
+
+assert_in_delta tiny, dose_coef, 1.0e-6
+assert abs(strong) < abs(moderate) and abs(moderate) < abs(dose_coef)
+%{ols: dose_coef, alpha_1e3: moderate, alpha_1e5: strong}
+```
+## 7) Reproducible sampling with `TABLESAMPLE ... REPEATABLE(seed)`
+
+Selecto has no `TABLESAMPLE` clause. Define the sample as a session-local
+view, and Selecto reads it like any other relation: governed selections,
+filters and aggregates all apply. `BERNOULLI (10)` keeps each row with
+probability 10%. `REPEATABLE (seed)` fixes the random draws, so every read of
+the view returns the same rows for as long as the table is unchanged.
+
+```elixir
+sample_seed = 20_261_213
+other_seed = 7
+
+for {view, seed} <- [{"assay_sample", sample_seed}, {"assay_sample_other", other_seed}] do
+  Postgrex.query!(
+    connection,
+    "CREATE TEMP VIEW #{view} AS SELECT * FROM assay_readings TABLESAMPLE BERNOULLI (10) REPEATABLE (#{seed})",
+    []
+  )
+end
+
+sample =
+  Selecto.configure!(assay_domain.("assay_sample"), connection,
+    adapter: SelectoDBPostgreSQL.Adapter
+  )
+
+other =
+  Selecto.configure!(assay_domain.("assay_sample_other"), connection,
+    adapter: SelectoDBPostgreSQL.Adapter
+  )
+
+sample_ids = fn source ->
+  {:ok, {rows, _, _}} =
+    source |> Selecto.select(["id"]) |> Selecto.order_by(["id"]) |> Selecto.execute()
+
+  List.flatten(rows)
+end
+
+first_read = sample_ids.(sample)
+second_read = sample_ids.(sample)
+assert first_read == second_read
+refute first_read == sample_ids.(other)
+
+# Binomial(2000, 0.10): mean 200, standard deviation about 13.4. Allow 4 sigma.
+assert length(first_read) in 146..254
+length(first_read)
+```
+A sample estimate should land near the full-data estimate, but only for the
+right estimator. The sample is no longer balanced: some plates are drawn more
+often at some doses. The dose-only slope therefore picks up some plate
+effect. The full model, dose plus plate, stays close to the full-data
+coefficient.
+
+```elixir
+sample_frame =
+  sample
+  |> Selecto.select(["plate", "dose", "response"])
+  |> Selecto.order_by(["id"])
+  |> SelectoExplorer.to_dataframe(connection)
+
+{sample_x, sample_y} = design_matrix.(sample_frame)
+
+[sample_dose_coef | _] =
+  sample_x
+  |> Scholar.Linear.LinearRegression.fit(sample_y)
+  |> Map.fetch!(:coefficients)
+  |> Nx.to_flat_list()
+
+sample_simple_slope =
+  exact_slope.(Series.to_list(sample_frame["dose"]), Series.to_list(sample_frame["response"]))
+
+assert_in_delta sample_dose_coef, dose_coef, 0.01
+
+%{
+  full_model: sample_dose_coef,
+  dose_only: Decimal.to_float(sample_simple_slope),
+  all_wells: dose_coef
+}
+```
+Record what is needed to reproduce the sample: the method, percentage, seed,
+the table's row count when sampled, and the governed SQL that read it.
+`REPEATABLE` is reproducible only while the table's physical contents are
+unchanged. An insert, `VACUUM FULL` or restore can change the sample, so the
+row count is a cheap tripwire.
+
+```elixir
+{sample_sql, sample_params} = sample |> Selecto.select(["dose", "response"]) |> Selecto.to_sql()
+
+provenance = %{
+  sampling: %{method: "BERNOULLI", percent: 10, seed: sample_seed},
+  population_rows: 2000,
+  sample_rows: length(first_read),
+  read_sql: sample_sql,
+  read_params: sample_params,
+  selecto_explorer: SelectoLivebooksNotebookBootstrap.explorer_dep()
+}
+
+assert provenance.read_sql =~ "from assay_sample selecto_root"
+assert provenance.read_params == []
+provenance
+```
+## 8) Clean up
+
+```elixir
+:ok = GenServer.stop(connection)
+```
+What the checks prove: decimals reach Explorer unrounded, and f64 visibly
+does not preserve them. Database aggregates and percentiles return exact
+values that match the in-memory definitions. Scholar's OLS matches
+closed-form exact answers for this balanced design, and ridge shrinks
+monotonically. A seeded `TABLESAMPLE` view reproduces its rows within a
+session.
+
+What they do not prove: `REPEATABLE` samples across PostgreSQL versions or
+after the table changes, numerical stability of Scholar on ill-conditioned
+designs, or anything about unbalanced designs, where the closed-form shortcuts
+of section 6 no longer hold.
